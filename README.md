@@ -14,7 +14,18 @@ App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deuts
 ## Funktionen
 
 - **Einlesen**: MP3, FLAC, WAV (auch OGG, M4A, AIFF). Per Drag & Drop oder „Musik öffnen“.
-- **Spuren trennen (KI)**: [Demucs v4](https://github.com/facebookresearch/demucs) (`htdemucs_6s`, Meta, MIT-Lizenz) trennt **Drums, Bass, Gesang, Gitarre, Piano und Rest** (Synth, Streicher, Bläser …). Jede Spur lässt sich einzeln anhören und als WAV speichern.
+- **Spuren trennen (KI)**: Standard ist [Demucs v4](https://github.com/facebookresearch/demucs) (`htdemucs_6s`, Meta, MIT-Lizenz) trennt **Drums, Bass, Gesang, Gitarre, Piano und Rest** (Synth, Streicher, Bläser …). Jede Spur lässt sich einzeln anhören und als WAV speichern.
+- **Zusätzliche KI-Modelle** (wählbar, werden beim ersten Gebrauch aus dem Release [models-v2](https://github.com/IT-DUMMKOPFEN/music2sid/releases/tag/models-v2) geladen, jedes behält seine eigene Lizenz):
+
+  | Modell | Aufgabe | Lizenz | Größe |
+  |---|---|---|---|
+  | Demucs htdemucs_ft (Meta) | bessere Trennung von Drums, Bass, Gesang (etwa 3× so langsam) | MIT | 700 MB |
+  | BS-RoFormer (ZFTurbo) | eins der besten Trennmodelle für Drums, Bass, Gesang (auf der CPU sehr langsam) | MIT | 530 MB |
+  | Mel-Band RoFormer Vocals (Kimberley Jensen) | Gesang besonders sauber freistellen (sehr langsam) | MIT / GPL-3.0 | 920 MB |
+  | DrumSep (inagoy) | Drums → Kick, Snare, Becken, Toms | MIT | 335 MB |
+  | LarsNet (Politecnico di Milano) | Drums → Kick, Snare, Toms, HiHat, Becken | CC BY-NC 4.0 (nur nicht-kommerziell) | 200 MB |
+
+  Gitarre und Piano kommen immer aus htdemucs_6s. Mit „Neu analysieren“ lassen sich die Ergebnisse vergleichen. Mit einem Drum-Modell bekommt jede Trommel ihre eigene Anschlag-Erkennung, dazu werden Übersprechungen zwischen den Trommeln herausgefiltert.
 - **Noten erkennen (KI)**: [Basic Pitch](https://github.com/spotify/basic-pitch) (Spotify, Apache-2.0) erkennt in jeder Spur die Noten mit Anschlag, Länge, Tonhöhe und Lautstärke, auch mehrstimmig.
   - Aus jeder Spur entsteht eine **Melodie-Stimme** (die oberste, lauteste Linie, beim Bass die tiefste) und bis zu sechs **Akkord-Stimmen**.
   - Beim Gesang heißt das **Lead** und **Chor**.
@@ -77,6 +88,8 @@ GitHub Actions baut bei jedem Push auf `main` für macOS (arm64 + x64), Windows 
 - `tools/models/export_demucs.py` lädt `htdemucs_6s`, exportiert nur das Netz (Opset 17). STFT und iSTFT laufen in JavaScript (`src/core/audio/demucs.js`), genau wie in Demucs selbst. Mit `--check` vergleicht das Skript ONNX und PyTorch.
 - Basic Pitch bringt sein ONNX-Modell im Python-Paket mit (`nmp.onnx`).
 
+`.github/workflows/models2.yml` exportiert die Zusatzmodelle mit `tools/models/export_models.py` ins Release `models-v2`. Jeder Export prüft ONNX gegen PyTorch und die Hülle (STFT außerhalb) gegen das Originalmodell. RoFormer-Modelle werden mit 4-s-Abschnitten exportiert, weil die Aufmerksamkeit über die Zeit sonst zu viel Speicher für WebAssembly braucht. Große Modelle liegen als ONNX External Data vor (`.onnx.data`).
+
 Die Modelle laufen mit [ONNX Runtime Web](https://onnxruntime.ai/) (WebAssembly, MIT) in einem eigenen Prozess. Das funktioniert ohne native Erweiterungen gleich auf allen Systemen.
 
 Geprüft: Die JavaScript-STFT/iSTFT um Demucs stimmt mit PyTorch überein (max. Abweichung 1e-5). Die Basic-Pitch-Nachbearbeitung liefert dieselben Noten wie das Original-Python-Paket.
@@ -86,7 +99,9 @@ Geprüft: Die JavaScript-STFT/iSTFT um Demucs stimmt mit PyTorch überein (max. 
 | Teil | Datei |
 |---|---|
 | Ablauf Audio → KI → virtuelles Modul → SID | `src/core/music.js` |
-| Demucs: STFT, Segmente mit Überblendung, iSTFT | `src/core/audio/demucs.js` |
+| Demucs: STFT, Segmente mit Überblendung, iSTFT, Modell-Bags (htdemucs_ft), DrumSep | `src/core/audio/demucs.js` |
+| BS-/Mel-Band-RoFormer, LarsNet, STFT wie in PyTorch | `src/core/audio/roformer.js`, `larsnet.js`, `stft.js` |
+| Modell-Liste, Laden, Download | `src/core/models.js`, `src/main/models.mjs`, `src/main/main.cjs` |
 | Basic Pitch: Inferenz und Notenbildung | `src/core/audio/notes.js` |
 | Schlagzeug-Erkennung | `src/core/audio/drums.js` |
 | Tempo, Beats, Takt-Anfang | `src/core/audio/tempo.js` |
@@ -101,7 +116,9 @@ Geprüft: Die JavaScript-STFT/iSTFT um Demucs stimmt mit PyTorch überein (max. 
 
 GPL-3.0, siehe [LICENSE](LICENSE).
 
-- Demucs v4 / htdemucs_6s: Meta Platforms, MIT-Lizenz (Code und Gewichte)
+- Demucs v4 / htdemucs_6s, htdemucs_ft: Meta Platforms, MIT-Lizenz (Code und Gewichte)
+- BS-RoFormer (4 Spuren): ZFTurbo, MIT · Mel-Band RoFormer Vocals: Kimberley Jensen, MIT/GPL-3.0 · Code der RoFormer: ZFTurbo/Music-Source-Separation-Training und lucidrains/BS-RoFormer, MIT
+- DrumSep: Iñaki Goyeneche (inagoy), MIT · LarsNet: A. I. Mezza et al., Politecnico di Milano, CC BY-NC 4.0 (nur nicht-kommerziell; wird getrennt von der App geladen)
 - Basic Pitch: Spotify AB, Apache-2.0 (die Notenbildung in `notes.js` ist eine Portierung)
 - ONNX Runtime Web: Microsoft, MIT
 - SID-Teil aus [mod2sid](https://github.com/IT-DUMMKOPFEN/mod2sid) (IT-DUMMKOPFEN, GPL-3.0). SNG-Format von GoatTracker 2 (Lasse Öörni / Cadaver), GGT-Format von [C64 GrooveGoat](https://github.com/IT-DUMMKOPFEN/C64GrooveGoat)
@@ -113,6 +130,7 @@ GPL-3.0, siehe [LICENSE](LICENSE).
 **music2sid** turns music (**MP3, FLAC, WAV**, also OGG/M4A/AIFF) into **C64 SID music** on **1, 2, 4, 6 or 8 SIDs**, plus GoatTracker (.sng) or C64 GrooveGoat (.ggt) songs. It is an Electron app for macOS (Apple Silicon + Intel), Windows and Linux, free and open source (GPL-3.0).
 
 - **AI stem separation** with Demucs v4 (`htdemucs_6s`, MIT): drums, bass, vocals, guitar, piano, other. You can listen to every stem and save it as WAV.
+- **Optional models** (downloaded on first use, each keeps its licence): htdemucs_ft (MIT), BS-RoFormer (MIT), Mel-Band RoFormer vocals (MIT/GPL-3.0), DrumSep (MIT) and LarsNet (CC BY-NC 4.0, non-commercial only). Drum models give every drum its own onset detection.
 - **AI note detection** with Basic Pitch (Apache-2.0), polyphonic. Every stem becomes a melody voice and up to six chord voices; for vocals that is **lead** and **choir**.
 - **Drums**: kick, snare, toms, hi-hat (open/closed) and cymbals. **Tempo, beats and downbeat** are detected and the notes are put on a 16th grid. The tempo can be halved, doubled or typed in.
 - **SID instruments**: a typical note of every part is cut out and classified by the mod2sid AI within the part's instrument family. The envelope is fitted. The pitch comes from the note detection, so there are no octave errors. Instruments can be swapped, and the app learns your choices.

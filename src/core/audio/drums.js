@@ -105,3 +105,49 @@ export function transcribeDrums(stereo, rate, { debug = false } = {}) {
   if (debug) return { hits, on };
   return hits;
 }
+
+// drum stems from a drum separation model (DrumSep: kick/snare/cymbals/toms, LarsNet: kick/snare/toms/hihat/cymbals)
+// -> hits; every stem gets its own onset detector, so simultaneous hits are no longer a problem
+export function transcribeDrumStems(stems, rate) {
+  const hop = Math.round(rate * HOP_S), win = hop * 2;
+  const hits = [];
+  const env = (x) => {
+    const n = Math.floor((x.length - win) / hop), e = new Float32Array(Math.max(0, n));
+    for (let f = 0; f < n; f++) { let s = 0; const o = f * hop; for (let i = 0; i < win; i++) s += x[o + i] * x[o + i]; e[f] = Math.sqrt(s / win); }
+    return e;
+  };
+  // the loudest stem sets the floor: a stem with only crosstalk produces no hits
+  const envs = {}; let gmax = 0;
+  for (const [name, st] of Object.entries(stems)) { const e = env(toMono(st)); envs[name] = e; for (const v of e) gmax = Math.max(gmax, v); }
+  const cfg = { bombo: { gap: 0.08, type: 'kick' }, redoblante: { gap: 0.07, type: 'snare' }, platillos: { gap: 0.045, type: 'cymbals' },
+    kick: { gap: 0.08, type: 'kick' }, snare: { gap: 0.07, type: 'snare' }, toms: { gap: 0.07, type: 'tom' }, hihat: { gap: 0.045, type: 'hihat' }, cymbals: { gap: 0.045, type: 'cymbals' } };
+  const cand = [];
+  for (const [name, e] of Object.entries(envs)) {
+    const c = cfg[name]; if (!c) continue;
+    let mx = 0; for (const v of e) mx = Math.max(mx, v);
+    if (mx < gmax * 0.04) continue;
+    const list = pickOnsets(e, { minGap: c.gap, floor: 0.1, k: 1.2 });
+    const pk = list.map(h => h.peak).sort((x, y) => x - y), p95 = pk[Math.floor(pk.length * 0.95)] || mx;
+    for (const h of list) {
+      // crosstalk: far below the loudest drum of the kit, or far below the typical hits of this drum
+      if (h.peak < gmax * (c.type === 'kick' || c.type === 'snare' ? 0.12 : 0.06) || h.peak < p95 * (c.type === 'hihat' || c.type === 'cymbals' ? 0.12 : 0.22)) continue;
+      cand.push({ name, c, h, e, mx, t: h.f * HOP_S });
+    }
+  }
+  // bleed between drums the models tend to confuse: a hit at the same moment as a (much) louder hit
+  // of that other drum is its crosstalk (toms <- kick, snare <- kick, hi-hat/cymbals <- snare)
+  const BLEED = { tom: { kick: 1.0 }, snare: { kick: 2.2 }, cymbals: { snare: 2.2 }, hihat: { snare: 2.2 } };
+  for (const x of cand) {
+    const rule = BLEED[x.c.type] || {};
+    if (cand.some(y => y !== x && rule[y.c.type] && Math.abs(y.t - x.t) < 0.03 && y.h.peak > rule[y.c.type] * x.h.peak)) continue;
+    const { c, h, e, mx } = x;
+    const dec = decayOf(e, h.f), level = Math.min(1, h.peak / mx);
+    let type = c.type;
+    // DrumSep puts hi-hats and cymbals into one stem: short = hi-hat, long and loud = crash
+    if (type === 'cymbals') type = dec < 0.3 ? 'hihat' : (level > 0.5 ? 'cymbal' : 'hihat_open');
+    else if (type === 'hihat' && dec > 0.35) type = 'hihat_open';
+    hits.push({ t: x.t, type, level, dec, cen: 0, flat: 0 });
+  }
+  hits.sort((a, b) => a.t - b.t);
+  return hits;
+}

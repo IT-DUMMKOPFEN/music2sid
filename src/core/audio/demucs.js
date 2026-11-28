@@ -133,3 +133,26 @@ export async function separate(session, Tensor, meta, stereo, { overlap = 0.25, 
   }
   return stems;
 }
+
+// a Demucs model or bag of models (htdemucs_ft: one specialised network per source)
+// loaded = { meta: { sources, models: [{ weights, segment_samples, frames }] }, sessions: [...] }
+export async function separateDemucs(loaded, Tensor, stereo, { onProgress = null, overlap = 0.25, need = null } = {}) {
+  const { meta, sessions } = loaded, srcs = meta.sources;
+  // models that only contribute to sources nobody needs are skipped (htdemucs_ft: 'other' comes from htdemucs_6s)
+  const run = meta.models.map((sm, i) => i).filter(i => !need || srcs.some((s, k) => need.includes(s) && (meta.models[i].weights || [])[k]));
+  const n = run.length;
+  const N = stereo[0].length, acc = {}, wsum = {};
+  for (const s of srcs) { acc[s] = [new Float32Array(N), new Float32Array(N)]; wsum[s] = 0; }
+  for (let r = 0; r < n; r++) {
+    const i = run[r], sm = meta.models[i], w = sm.weights || srcs.map(() => 1);
+    const res = await separate(sessions[i], Tensor, { ...sm, sources: sm.sources || srcs }, stereo,
+      { overlap, onProgress: onProgress ? (p) => onProgress((r + p) / n) : null });
+    srcs.forEach((s, k) => {
+      if (!w[k]) return;
+      for (let c = 0; c < 2; c++) { const a = acc[s][c], r = res[s][c]; for (let j = 0; j < N; j++) a[j] += r[j] * w[k]; }
+      wsum[s] += w[k];
+    });
+  }
+  for (const s of srcs) if (wsum[s] && wsum[s] !== 1) for (let c = 0; c < 2; c++) { const a = acc[s][c]; for (let j = 0; j < N; j++) a[j] /= wsum[s]; }
+  return acc;
+}

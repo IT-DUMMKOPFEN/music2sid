@@ -6,6 +6,7 @@ import { PRESETS, PRESET_BY_ID, CATEGORIES, CLASS_PRESETS, presetName } from '..
 import { fitADSR } from '../core/analyze.js';
 import { auditionSID } from '../core/audition.js';
 import { SMP_RATE } from '../core/audio/transcribe.js';
+import { MODELS } from '../core/models.js';
 import { T, CLASS_NAMES, HELP } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
@@ -22,6 +23,7 @@ const S = {
   mode: 'sid', playing: false, frame: 0, mute: new Array(24).fill(false), solo: -1,
   audio: null, node: null, gain: null, origBuf: null, src: null, srcStart: 0, origOffset: 0, stemSolo: null, stemBufs: {},
   loaded: 'none', savedDir: LS.get('savedDir', ''),
+  models: {}, aiOpts: Object.assign({ separate: 'htdemucs_6s', vocals: 'none', drums: 'dsp' }, LS.get('aiOpts', {})), dl: null,
 };
 const t = (k, ...a) => { const v = T[S.lang][k]; return typeof v === 'function' ? v(...a) : (v ?? k); };
 const cname = (c) => CLASS_NAMES[S.lang][c] || c;
@@ -40,7 +42,7 @@ function applyLang() {
   document.querySelectorAll('[data-tt]').forEach(el => { el.title = t(el.dataset.tt); });
   $('#btnLang').textContent = S.lang === 'de' ? 'EN' : 'DE';
   if (!S.ctx) $('#songInfo').textContent = t('notLoaded');
-  renderKiInfo(); renderVoiceBtns(); renderLibrary();
+  renderKiInfo(); renderVoiceBtns(); renderLibrary(); renderAiSelects();
   if (S.ai) renderStems();
   if (S.ctx) { renderSongInfo(); renderSamples(); renderArrangement(); renderStats(); }
 }
@@ -111,7 +113,7 @@ function stopAll() {
 }
 function stemBuffer(name) {
   if (S.stemBufs[name]) return S.stemBufs[name];
-  const d = S.ai.stems[name]; const b = S.audio.createBuffer(1, Math.max(1, d.length), S.ai.rate);
+  const d = name.startsWith('d:') ? S.ai.drumStems[name.slice(2)] : S.ai.stems[name]; const b = S.audio.createBuffer(1, Math.max(1, d.length), S.ai.rate);
   b.copyToChannel(d, 0); S.stemBufs[name] = b; return b;
 }
 function startOrig(off) {
@@ -188,15 +190,26 @@ async function auditionPreset(presetId, a, btn) {
 }
 
 // ------------------------------------------------------------------ busy overlay
-const STAGES = ['models', 'separate', 'notes', 'drums', 'tempo', 'build'];
-const STAGE_T = { models: 'stModels', separate: 'stSeparate', notes: 'stNotes', drums: 'stDrums', tempo: 'stTempo', build: 'stBuild' };
-const STAGE_W = { models: [0, 3], separate: [3, 75], notes: [75, 93], drums: [93, 96], tempo: [96, 99], build: [99, 100] };
+const STAGE_T = { models: 'stModels', separate: 'stSeparate', separate2: 'stSeparate2', vocals: 'stVocals', notes: 'stNotes', drums: 'stDrums', tempo: 'stTempo', build: 'stBuild' };
+let STAGES = ['models', 'separate', 'notes', 'drums', 'tempo', 'build'];
+let STAGE_W = {};
+function planStages() {
+  // weights roughly by the time every step takes with the chosen models
+  const o = S.aiOpts, st = ['models', 'separate'], w = { models: 1, separate: 30 };
+  if (o.separate !== 'htdemucs_6s') { st.push('separate2'); w.separate2 = 30 * (MODELS[o.separate].speed || 1); }
+  if (o.vocals !== 'none') { st.push('vocals'); w.vocals = 30 * (MODELS[o.vocals].speed || 1); }
+  st.push('notes', 'drums', 'tempo', 'build'); Object.assign(w, { notes: 8, drums: o.drums === 'dsp' ? 1 : 15, tempo: 1, build: 1 });
+  const tot = st.reduce((a, k) => a + w[k], 0); let acc = 0;
+  STAGES = st; STAGE_W = {};
+  for (const k of st) { STAGE_W[k] = [acc / tot * 100, (acc + w[k]) / tot * 100]; acc += w[k]; }
+}
 function busy(on, stage = null, p = 0, detail = '') {
   $('#busy').classList.toggle('hidden', !on);
   if (!on) return;
   $('#busyTitle').textContent = t('busyTitle');
   const k = STAGES.indexOf(stage);
-  $('#busySteps').innerHTML = STAGES.map((s, i) => `<div class="${i < k ? 'done' : i === k ? 'on' : ''}">${i < k ? '✓' : i === k ? '▸' : '·'} ${esc(t(STAGE_T[s]))}${i === k && s === 'separate' ? ` – ${Math.round(p * 100)} %` : ''}${i === k && detail ? ` – ${esc(T[S.lang].stemNames[detail] || detail)}` : ''}</div>`).join('');
+  const dname = (d) => (MODELS[d] ? MODELS[d].name : (T[S.lang].stemNames[d] || d));
+  $('#busySteps').innerHTML = STAGES.map((s, i) => `<div class="${i < k ? 'done' : i === k ? 'on' : ''}">${i < k ? '✓' : i === k ? '▸' : '·'} ${esc(t(STAGE_T[s]))}${i === k && detail && detail !== 'dsp' ? ` – ${esc(dname(detail))}` : ''}${i === k && ['separate', 'separate2', 'vocals', 'drums'].includes(s) && p > 0 && p < 1 ? ` – ${Math.round(p * 100)} %` : ''}</div>`).join('');
   const w = STAGE_W[stage] || [0, 0];
   $('#busyBar').style.width = (w[0] + (w[1] - w[0]) * p) + '%';
 }
@@ -212,24 +225,95 @@ async function openFile(f) {
     if (S.playing) pause();
     setStatus(t('decoding'));
     const buf = await decodeAudio(new Uint8Array(f.data));
-    busy(true, 'models', 0);
+    S.file = f;
+    await analyseBuffer(buf);
+  } catch (e) {
+    console.error(e); setStatus(t('errLoad') + ': ' + (e.message || e).toString().split('\n')[0]);
+  }
+}
+async function analyseBuffer(buf) {
+  try {
+    if (S.playing) pause();
+    if (!(await ensureModels())) return;
+    planStages(); busy(true, 'models', 0);
     const channels = [];
     for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c).slice());
-    const ai = await api.analyze({ rate: buf.sampleRate, channels });
+    const ai = await api.analyze({ rate: buf.sampleRate, channels, ai: { ...S.aiOpts } });
     busy(true, 'build', 0.5);
     S.ai = ai; S.origBuf = buf; S.stemBufs = {}; S.stemSolo = null;
-    S.file = f; S.seed = 1; S.variant = 1; S.assign = {}; S.manual = new Set(); S.frame = 0; S.origOffset = 0; S.loaded = 'none';
+    S.seed = 1; S.variant = 1; S.assign = {}; S.manual = new Set(); S.frame = 0; S.origOffset = 0; S.loaded = 'none';
     S.bpm = Math.round(ai.grid.bpm * 100) / 100;
-    $('#optBpm').value = S.bpm; ['#optBpm', '#btnHalf', '#btnDouble', '#btnSaveStems'].forEach(s => { $(s).disabled = false; });
+    $('#optBpm').value = S.bpm; ['#optBpm', '#btnHalf', '#btnDouble', '#btnSaveStems', '#btnReanalyze'].forEach(s => { $(s).disabled = false; });
     rebuild();
     $('#drop').classList.add('hidden2');
     ['#btnReconvert', '#btnSave', '#btnPlay', '#btnStop', '#seek'].forEach(s => { $(s).disabled = false; });
-    renderStems(); renderRoll();
+    renderStems(); renderRoll(); renderAiInfo();
     setStatus(t('ready'));
   } catch (e) {
     console.error(e); setStatus(t('errLoad') + ': ' + (e.message || e).toString().split('\n')[0]);
   } finally { busy(false); }
 }
+
+// ------------------------------------------------------------------ AI models (choice, download)
+async function refreshModels() { if (api.modelsStatus) S.models = await api.modelsStatus(); renderAiSelects(); }
+const installed = (id) => id === 'none' || id === 'dsp' || (S.models[id] && S.models[id].installed);
+function optLabel(id) {
+  const m = MODELS[id];
+  let l = m.short || m.name;
+  if ((m.speed || 1) >= 10) l += ` (${t('slow')})`;
+  if (!installed(id)) l += ` ${t('dlSize', m.sizeMB)}`;
+  return l;
+}
+function renderAiSelects() {
+  const fill = (sel, items, val) => { $(sel).innerHTML = items.map(([v, l]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${esc(l)}</option>`).join(''); };
+  fill('#aiSep', ['htdemucs_6s', 'htdemucs_ft', 'bs_roformer'].map(id => [id, optLabel(id)]), S.aiOpts.separate);
+  fill('#aiVocals', [['none', t('optVocalsStd')], ['melband_kim', optLabel('melband_kim')]], S.aiOpts.vocals);
+  fill('#aiDrums', [['dsp', t('optDsp')], ['drumsep', optLabel('drumsep')], ['larsnet', optLabel('larsnet')]], S.aiOpts.drums);
+  renderAiInfo();
+}
+function renderAiInfo() {
+  const o = S.aiOpts, ids = [o.separate === 'htdemucs_6s' ? 'htdemucs_6s' : o.separate, o.vocals, o.drums].filter(x => MODELS[x]);
+  const lines = ids.map(id => `${esc(MODELS[id].name)} · <span class="lic ${MODELS[id].nc ? 'nc' : ''}">${esc(MODELS[id].license)}</span>`);
+  if (ids.some(id => MODELS[id].nc)) lines.push(`<span class="warn">${esc(t('ncNote'))}</span>`);
+  if (ids.some(id => (MODELS[id].speed || 1) >= 10)) lines.push(`<span class="warn">${esc(t('slowNote'))}</span>`);
+  if (S.ai && S.ai.used) lines.push(`${t('usedModels')}: ${[S.ai.used.separate, S.ai.used.vocals, S.ai.used.drums].filter(x => MODELS[x]).map(x => esc(MODELS[x].name)).join(', ') || '—'}`);
+  $('#aiInfo').innerHTML = lines.join('<br>');
+}
+// every chosen model must be on disk before the analysis starts
+async function ensureModels() {
+  const need = [S.aiOpts.separate, S.aiOpts.vocals, S.aiOpts.drums].filter(id => MODELS[id] && !installed(id));
+  if (!need.length) return true;
+  showModels(need);
+  return false;
+}
+function showModels(highlight = []) {
+  const de = S.lang === 'de';
+  const rows = Object.entries(MODELS).filter(([, m]) => m.task !== 'notes').map(([id, m]) => {
+    const st = S.models[id] || {}, mark = highlight.includes(id) ? ' style="outline:2px solid var(--accent);border-radius:6px"' : '';
+    const act = m.builtin ? `<span class="muted">${t('builtin')}</span>` : st.installed ? `<span class="muted">${t('installed')}</span> <button class="btn mini" data-del="${id}">${t('remove')}</button>`
+      : `<button class="btn mini accent" data-dl="${id}">${t('download')}</button><div class="dlbar hidden" id="dl-${id}"><b></b></div>`;
+    return `<tr${mark}><td><b>${esc(m.name)}</b><br><span class="small muted">${esc(m.by)}</span><br><span class="small">${esc(de ? m.de : m.en)}</span></td>` +
+      `<td>${esc(t('tasks')[m.task] || m.task)}</td><td><span class="lic ${m.nc ? 'nc' : ''}">${esc(m.license)}</span></td><td>${m.sizeMB >= 1000 ? (m.sizeMB / 1000).toFixed(1) + ' GB' : m.sizeMB + ' MB'}</td><td>${act}</td></tr>`;
+  }).join('');
+  modal(`<h2>${t('modelsHead')}</h2>${highlight.length ? `<p class="warn">${esc(t('needDownload', highlight.map(id => MODELS[id].name).join(', ')))}</p>` : ''}<p class="small muted">${esc(t('modelsIntro'))}</p>
+    <table class="mtable"><thead><tr><th>${t('colModel')}</th><th>${t('colTask')}</th><th>${t('colLic')}</th><th>${t('colSize')}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small muted">${esc(t('ncNote'))} ${esc(t('slowNote'))}</p>`);
+  document.querySelectorAll('[data-dl]').forEach(b => { b.onclick = () => downloadModel(b.dataset.dl, b); });
+  document.querySelectorAll('[data-del]').forEach(b => { b.onclick = async () => { await api.modelsDelete(b.dataset.del); await refreshModels(); showModels(); }; });
+}
+async function downloadModel(id, btn) {
+  if (S.dl) return;
+  S.dl = id; btn.disabled = true;
+  const bar = $('#dl-' + id); if (bar) bar.classList.remove('hidden');
+  try { await api.modelsDownload(id); await refreshModels(); setStatus(`${MODELS[id].name}: ${t('installed')}`); }
+  catch (e) { setStatus(t('errLoad') + ': ' + e.message); }
+  finally { S.dl = null; if (!$('#modal').classList.contains('hidden')) showModels(); }
+}
+function setAiOpt(key, val) {
+  S.aiOpts[key] = val; LS.set('aiOpts', S.aiOpts); renderAiInfo();
+  if (MODELS[val] && !installed(val)) showModels([val]);
+}
+
 function polyCount() { const v = +$('#optPoly').value; if (v) return v; const n = sidCount(); return n >= 8 ? 4 : n >= 4 ? 3 : 2; }
 function aiInput() {
   const a = S.ai, stems = {};
@@ -322,7 +406,8 @@ async function save() {
 }
 async function saveStems() {
   if (!S.ai) return;
-  const files = STEMS.filter(s => S.ai.stems[s]).map(s => ({ name: s, data: wavBytes([S.ai.stems[s]], S.ai.rate) }));
+  const files = STEMS.filter(s => S.ai.stems[s]).map(s => ({ name: s, data: wavBytes([S.ai.stems[s]], S.ai.rate) }))
+    .concat(Object.entries(S.ai.drumStems || {}).map(([k, v]) => ({ name: 'drums_' + k, data: wavBytes([v], S.ai.rate) })));
   const dir = S.file && S.file.path ? S.file.path.replace(/[\\/][^\\/]*$/, '') : S.savedDir;
   const r = await api.saveStems({ baseName: baseName(), files, defaultDir: dir });
   if (r) setStatus(t('saved'));
@@ -360,6 +445,9 @@ function renderStems() {
     return `<div class="stem ${db < -32 ? 'off' : ''}" title="${db.toFixed(1)} dB"><button class="pbtn ${S.stemSolo === s && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="${s}">▶</button>` +
       `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL[s]}"></i><span class="nm">${esc(T[S.lang].stemNames[s])}</span><span class="lv"><b style="width:${w}%"></b></span></div>`;
   }).join('');
+  const ds = S.ai.drumStems || {};
+  box.innerHTML += Object.keys(ds).map(k => `<div class="stem sub"><button class="pbtn ${S.stemSolo === 'd:' + k && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="d:${k}">▶</button>` +
+    `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL.drums};opacity:.6"></i><span class="nm">${esc(T[S.lang].stemNames.drums)} · ${esc(T[S.lang].drumStemNames[k] || k)}</span></div>`).join('');
   box.querySelectorAll('[data-stem]').forEach(b => { b.onclick = async () => {
     const s = b.dataset.stem;
     await ensureAudio(); stopAudition();
@@ -506,6 +594,7 @@ async function showInfo() {
   <ul>
     <li>Demucs v4 / htdemucs_6s – Meta Platforms, ${de ? 'MIT-Lizenz (Code und Modell)' : 'MIT licence (code and model)'}</li>
     <li>Basic Pitch – Spotify AB, Apache-2.0</li>
+    <li>${de ? 'Zusatzmodelle' : 'Optional models'}: htdemucs_ft (Meta, MIT) · BS-RoFormer (ZFTurbo, MIT) · Mel-Band RoFormer Vocals (Kimberley Jensen, MIT/GPL-3.0) · DrumSep (Iñaki Goyeneche, MIT) · LarsNet (A. I. Mezza et al., Politecnico di Milano, CC BY-NC 4.0)</li>
     <li>ONNX Runtime – Microsoft, MIT</li>
     <li>${de ? 'SID-Teil aus' : 'SID part from'} <a href="#" data-url="https://github.com/IT-DUMMKOPFEN/mod2sid">mod2sid</a> (IT-DUMMKOPFEN, GPL-3.0): ${de ? 'Klassifizierer, Instrumenten-Bibliothek, Arranger, 6502-Player, SID-Emulation' : 'classifier, instrument library, arranger, 6502 player, SID emulation'}</li>
     <li>${de ? 'SNG-Format: GoatTracker 2 von Lasse Öörni (Cadaver), GGT-Format: C64 GrooveGoat' : 'SNG format: GoatTracker 2 by Lasse Öörni (Cadaver), GGT format: C64 GrooveGoat'}</li>
@@ -547,6 +636,13 @@ async function init() {
   const saveOpts = () => LS.set('opts', { sids: +$('#optSids').value, model: $('#optModel').value, creativity: +$('#optCreativity').value, fitEnv: $('#optFitEnv').checked, filter: $('#optFilter').checked,
     soundMatch: $('#optSoundMatch').checked, noDrums: $('#optNoDrums').checked, noVocals: $('#optNoVocals').checked, cleanGuitar: $('#optCleanGuitar').checked, poly: +$('#optPoly').value });
   $('#btnOpen').onclick = async () => { const f = await api.openAudio(); if (f) openFile(f); };
+  $('#aiSep').onchange = (e) => setAiOpt('separate', e.target.value);
+  $('#aiVocals').onchange = (e) => setAiOpt('vocals', e.target.value);
+  $('#aiDrums').onchange = (e) => setAiOpt('drums', e.target.value);
+  $('#btnModels').onclick = () => showModels();
+  $('#btnReanalyze').onclick = () => { if (S.origBuf) analyseBuffer(S.origBuf); };
+  if (api.onModelProgress) api.onModelProgress((m) => { const b = document.querySelector('#dl-' + m.id + ' b'); if (b) b.style.width = Math.round(m.p * 100) + '%'; if (!m.done) setStatus(`${MODELS[m.id].name}: ${Math.round(m.p * 100)} %`); });
+  refreshModels();
   $('#btnReconvert').onclick = reconvert;
   $('#btnSave').onclick = save;
   $('#btnSaveStems').onclick = saveStems;

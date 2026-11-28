@@ -102,6 +102,9 @@ ipcMain.handle('save-stems', async (_e, { baseName, files, defaultDir }) => {
 });
 
 // ---------------------------------------------------------------- AI worker (Demucs + Basic Pitch)
+const userModelDir = () => path.join(app.getPath('userData'), 'models');
+let REG = null;
+const registry = async () => (REG ||= await import(pathToFileURL(path.join(ROOT, 'core', 'models.js')).href));
 function modelDir() {
   const packed = path.join(process.resourcesPath || '', 'models');
   if (app.isPackaged && fs.existsSync(packed)) return packed;
@@ -113,7 +116,7 @@ function getWorker() {
   if (worker) return worker;
   const file = path.join(__dirname, 'ai-worker.mjs').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
   worker = fork(file, [], {
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', M2S_MODELS: modelDir() },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', M2S_MODELS: modelDir(), M2S_USER_MODELS: userModelDir() },
     serialization: 'advanced', stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });
   worker.on('message', (m) => {
@@ -126,7 +129,7 @@ function getWorker() {
   worker.on('exit', (code) => { for (const j of jobs.values()) j.reject(new Error('KI-Prozess beendet / AI process ended (' + code + ')')); jobs.clear(); worker = null; });
   return worker;
 }
-ipcMain.handle('ai-analyze', async (_e, { rate, channels, bpm }) => {
+ipcMain.handle('ai-analyze', async (_e, { rate, channels, bpm, ai }) => {
   if (process.env.M2S_AUTOTEST) console.log('ai-analyze', rate, channels.length, channels[0] && channels[0].length);
   const dir = modelDir();
   if (!fs.existsSync(path.join(dir, 'htdemucs_6s.onnx'))) throw new Error('KI-Modelle fehlen / AI models missing: ' + dir);
@@ -134,8 +137,54 @@ ipcMain.handle('ai-analyze', async (_e, { rate, channels, bpm }) => {
   const w = getWorker();
   return new Promise((resolve, reject) => {
     jobs.set(id, { resolve, reject });
-    w.send({ type: 'analyze', id, rate, channels: channels.map(c => new Float32Array(c)), bpm });
+    w.send({ type: 'analyze', id, rate, channels: channels.map(c => new Float32Array(c)), bpm, ai });
   });
+});
+// ---------------------------------------------------------------- optional models: status, download, delete
+function installedIn(m, dir) { return m.files.every(f => fs.existsSync(path.join(dir, f))); }
+ipcMain.handle('models-status', async () => {
+  const { MODELS } = await registry();
+  const out = {};
+  for (const [id, m] of Object.entries(MODELS)) out[id] = { installed: installedIn(m, modelDir()) || installedIn(m, userModelDir()), builtin: !!m.builtin };
+  return out;
+});
+let dlAbort = null;
+ipcMain.handle('models-download', async (_e, id) => {
+  const { MODELS, MODEL_BASE } = await registry();
+  const m = MODELS[id]; if (!m || m.builtin) throw new Error('unknown model ' + id);
+  const dir = userModelDir(); fs.mkdirSync(dir, { recursive: true });
+  dlAbort = new AbortController();
+  const total = m.sizeMB * 1e6; let done = 0;
+  try {
+    for (const f of m.files) {
+      const dst = path.join(dir, f);
+      if (fs.existsSync(dst)) continue;
+      const res = await net.fetch(MODEL_BASE + f, { signal: dlAbort.signal });
+      if (!res.ok) throw new Error(`Download ${f}: HTTP ${res.status}`);
+      const tmp = dst + '.part', out = fs.createWriteStream(tmp);
+      const reader = res.body.getReader();
+      let last = 0;
+      for (;;) {
+        const { done: end, value } = await reader.read();
+        if (end) break;
+        done += value.length;
+        if (!out.write(Buffer.from(value))) await new Promise(r => out.once('drain', r));
+        const now = Date.now();
+        if (now - last > 200 && win) { last = now; win.webContents.send('model-progress', { id, p: Math.min(1, done / total), file: f, mb: done / 1e6 }); }
+      }
+      await new Promise((r, j) => out.end(err => (err ? j(err) : r())));
+      fs.renameSync(tmp, dst);
+    }
+  } finally { dlAbort = null; }
+  if (win) win.webContents.send('model-progress', { id, p: 1, done: true });
+  return true;
+});
+ipcMain.handle('models-cancel', async () => { if (dlAbort) dlAbort.abort(); return true; });
+ipcMain.handle('models-delete', async (_e, id) => {
+  const { MODELS } = await registry();
+  const m = MODELS[id]; if (!m || m.builtin) return false;
+  for (const f of m.files) { try { fs.unlinkSync(path.join(userModelDir(), f)); } catch { /* */ } }
+  return true;
 });
 ipcMain.handle('ai-cancel', async () => { if (worker) { worker.kill(); worker = null; } for (const j of jobs.values()) j.reject(new Error('cancelled')); jobs.clear(); return true; });
 ipcMain.handle('reveal', async (_e, p) => { if (typeof p === 'string') shell.showItemInFolder(p); });

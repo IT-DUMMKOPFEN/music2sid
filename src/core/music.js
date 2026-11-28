@@ -7,9 +7,11 @@ import { PRESET_BY_ID } from './library.js';
 import { convertSong } from './arrange.js';
 import { buildSID } from './sidbuild.js';
 import { parseSNG } from './gtsong.js';
-import { separate } from './audio/demucs.js';
+import { separateDemucs } from './audio/demucs.js';
+import { separateRoformer } from './audio/roformer.js';
+import { separateLarsnet } from './audio/larsnet.js';
 import { detectNotes } from './audio/notes.js';
-import { transcribeDrums } from './audio/drums.js';
+import { transcribeDrums, transcribeDrumStems } from './audio/drums.js';
 import { analyzeTempo } from './audio/tempo.js';
 import { resample, toMono, midiHz } from './audio/dsp.js';
 import { buildSong, PARTS, SMP_RATE } from './audio/transcribe.js';
@@ -26,27 +28,63 @@ const NOTE_OPTS = {
 };
 
 // ---------------------------------------------------------------------------- step 1: AI analysis
-// audio = { rate, channels: [L, R] }; models = { demucs: { session, meta }, pitch: { session } }
-export async function analyzeAudio(audio, models, Tensor, { onProgress = () => {}, bpm = 0, stems: preStems = null } = {}) {
+// audio = { rate, channels: [L, R] }; load(id) -> { meta, sessions } (src/main/models.mjs), load.release(id)
+// ai = { separate: 'htdemucs_6s' | 'htdemucs_ft' | 'bs_roformer', vocals: 'none' | 'melband_kim', drums: 'dsp' | 'drumsep' | 'larsnet' }
+export async function analyzeAudio(audio, load, Tensor, { onProgress = () => {}, bpm = 0, stems: preStems = null, ai = {} } = {}) {
   const rate = 44100;
   let ch = audio.channels.length === 1 ? [audio.channels[0], audio.channels[0]] : audio.channels.slice(0, 2);
   if (audio.rate !== rate) ch = ch.map(c => resample(c, audio.rate, rate));
   const dur = ch[0].length / rate;
-  onProgress('separate', 0);
-  const stems = preStems || await separate(models.demucs.session, Tensor, models.demucs.meta, ch, { onProgress: (p) => onProgress('separate', p) });
+  const used = { separate: 'htdemucs_6s', vocals: null, drums: 'dsp' };
+  const release = async (id) => { if (load && load.release) await load.release(id); };
+  let stems = preStems;
+  if (!stems) {
+    onProgress('separate', 0, 'htdemucs_6s');
+    stems = await separateDemucs(await load('htdemucs_6s'), Tensor, ch, { onProgress: (p) => onProgress('separate', p, 'htdemucs_6s') });
+    await release('htdemucs_6s');
+  }
+  stems = { ...stems };
+  // better drums / bass / vocals (guitar, piano and the rest stay from htdemucs_6s)
+  if (ai.separate === 'htdemucs_ft' || ai.separate === 'bs_roformer') {
+    const id = ai.separate, m = await load(id);
+    onProgress('separate2', 0, id);
+    const res = m.meta.family === 'roformer'
+      ? await separateRoformer(m.sessions[0], Tensor, m.meta, ch, { onProgress: (p) => onProgress('separate2', p, id) })
+      : await separateDemucs(m, Tensor, ch, { need: ['drums', 'bass', 'vocals'], onProgress: (p) => onProgress('separate2', p, id) });
+    for (const k of ['drums', 'bass', 'vocals']) if (res[k]) stems[k] = res[k];
+    used.separate = id;
+    await release(id);
+  }
+  if (ai.vocals === 'melband_kim') {
+    const m = await load('melband_kim');
+    onProgress('vocals', 0, 'melband_kim');
+    const res = await separateRoformer(m.sessions[0], Tensor, m.meta, ch, { onProgress: (p) => onProgress('vocals', p, 'melband_kim') });
+    stems.vocals = res.vocals; used.vocals = 'melband_kim';
+    await release('melband_kim');
+  }
   const notes = {};
   const rmsOf = (x) => { let a = 0; for (let i = 0; i < x.length; i += 8) a += x[i] * x[i]; return Math.sqrt(a / (x.length / 8)) || 1e-9; };
   const mixRms = rmsOf(ch[0]);
+  const pitch = await load('basic_pitch');
   for (let i = 0; i < PITCHED.length; i++) {
     const s = PITCHED[i];
     if (!stems[s]) continue;
     // (nearly) silent stems are skipped: they are not used anyway (see transcribe.js) and cost time
     if (20 * Math.log10(rmsOf(stems[s][0]) / mixRms) < -40) { notes[s] = []; continue; }
     onProgress('notes', i / PITCHED.length, s);
-    notes[s] = await detectNotes(models.pitch.session, Tensor, stems[s], rate, NOTE_OPTS[s]);
+    notes[s] = await detectNotes(pitch.sessions[0], Tensor, stems[s], rate, NOTE_OPTS[s]);
   }
-  onProgress('drums', 0);
-  const drums = stems.drums ? transcribeDrums(stems.drums, rate) : [];
+  onProgress('drums', 0, ai.drums || 'dsp');
+  let drums = [], drumStems = null;
+  if (stems.drums && (ai.drums === 'drumsep' || ai.drums === 'larsnet')) {
+    const m = await load(ai.drums);
+    drumStems = ai.drums === 'larsnet'
+      ? await separateLarsnet(m.sessions, Tensor, m.meta, stems.drums, { onProgress: (p) => onProgress('drums', p, 'larsnet') })
+      : await separateDemucs(m, Tensor, stems.drums, { onProgress: (p) => onProgress('drums', p, 'drumsep') });
+    drums = transcribeDrumStems(drumStems, rate);
+    used.drums = ai.drums;
+    await release(ai.drums);
+  } else if (stems.drums) drums = transcribeDrums(stems.drums, rate);
   onProgress('tempo', 0);
   const r2 = 22050;
   const grid = analyzeTempo(resample(toMono(ch), rate, r2), r2, {
@@ -54,7 +92,7 @@ export async function analyzeAudio(audio, models, Tensor, { onProgress = () => {
     bass: stems.bass ? resample(toMono(stems.bass), rate, r2) : null, bpmOverride: bpm,
   });
   onProgress('done', 1);
-  return { rate, mix: ch, stems, notes, drums, grid, duration: dur };
+  return { rate, mix: ch, stems, drumStems, notes, drums, grid, duration: dur, used };
 }
 
 // ---------------------------------------------------------------------------- step 2: virtual module

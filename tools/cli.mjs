@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// music2sid command line: node tools/cli.mjs <audio> [--sids N] [--out dir] [--stems dir] [--wav]
+// music2sid command line: node tools/cli.mjs <audio> [--sids N] [--out dir] [--stems dir] [--render sec]
+//   [--sep htdemucs_6s|htdemucs_ft|bs_roformer] [--vocals none|melband_kim] [--drums dsp|drumsep|larsnet] [--models dir]
 import fs from 'fs'; import path from 'path';
-import { ort, createSession } from '../src/main/ort.mjs';
+import { ort } from '../src/main/ort.mjs';
+import { makeLoader } from '../src/main/models.mjs';
 import { decodeFile, writeWav } from './test/decode.mjs';
 import { analyzeAudio, buildModule, analyzeMusic, convertMusic } from '../src/core/music.js';
 import { setModel } from '../src/core/classifier.js';
@@ -19,13 +21,11 @@ const base = path.basename(file).replace(/\.\w+$/, '');
 const audio = decodeFile(file);
 let stems = null;
 if (stemsDir) { stems = {}; for (const s of ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano']) stems[s] = decodeFile(path.join(stemsDir, s + '.wav')).channels; }
-const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'models/htdemucs_6s.json')));
-const models = {
-  demucs: { session: stems ? null : await createSession(path.join(ROOT, 'models/htdemucs_6s.onnx')), meta },
-  pitch: { session: await createSession(path.join(ROOT, 'models/basic_pitch.onnx')) },
-};
+const load = makeLoader({ builtinDir: path.join(ROOT, 'models'), userDir: opt('models', path.join(ROOT, 'models')) });
+const aiOpts = { separate: opt('sep', 'htdemucs_6s'), vocals: opt('vocals', 'none'), drums: opt('drums', 'dsp') };
 let t = Date.now();
-const ai = await analyzeAudio(audio, models, ort.Tensor, { stems, onProgress: (s, p) => { if (p === 0) process.stderr.write(s + ' '); } });
+const ai = await analyzeAudio(audio, load, ort.Tensor, { stems, ai: aiOpts, onProgress: (s, p, d) => { if (p === 0) process.stderr.write(s + (d ? '(' + d + ')' : '') + ' '); } });
+await load.release();
 console.error('\nAI', (Date.now() - t) / 1000, 's; bpm', ai.grid.bpm.toFixed(2));
 const ctx = buildModule(ai, { title: base });
 console.log('parts:', ctx.parts.map(p => `${p.role}(${p.channels}ch,${p.notes}n,${p.level.toFixed(0)}dB)`).join(' '));

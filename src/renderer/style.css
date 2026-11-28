@@ -122,3 +122,12 @@ h3.sub { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; colo
 .bar { height: 8px; background: var(--card2); border-radius: 4px; overflow: hidden; margin: 12px 0 8px; }
 .bar b { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 #roll { width: 100%; height: 300px; background: var(--bg); border-radius: 8px; display: block; }
+
+#aiCard select { max-width: 170px; }
+.mtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mtable td, .mtable th { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+.lic { display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 11px; background: var(--card2); border: 1px solid var(--line); }
+.lic.nc { border-color: var(--warn); color: var(--warn); }
+.dlbar { height: 6px; background: var(--card2); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.dlbar b { display: block; height: 100%; width: 0; background: var(--accent2); }
+.stem.sub { padding: 4px 8px; }

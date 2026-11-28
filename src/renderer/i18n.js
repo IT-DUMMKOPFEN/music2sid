@@ -1,6 +1,15 @@
 // music2sid – UI texts (Deutsch / English)
 export const T = {
   de: {
+    aiModels: 'KI-Modelle', aiSep: 'Trennung', aiVocals: 'Gesang', aiDrums: 'Schlagzeug', reanalyze: 'Neu analysieren', manageModels: 'Modelle …',
+    optVocalsStd: 'aus der Trennung', optDsp: 'ohne KI (Frequenzbänder)', slow: 'langsam', dlSize: (mb) => `⇩ ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB'}`,
+    download: 'Herunterladen', remove: 'Löschen', installed: 'installiert', builtin: 'eingebaut', cancelDl: 'Abbrechen',
+    modelsHead: 'KI-Modelle', modelsIntro: 'Die eingebauten Modelle reichen für alles. Die zusätzlichen Modelle werden beim ersten Gebrauch aus dem GitHub-Release von music2sid geladen und behalten ihre eigene Lizenz. Sie laufen wie alles andere lokal auf deinem Rechner.',
+    ncNote: 'LarsNet ist nur für nicht-kommerzielle Nutzung freigegeben (CC BY-NC 4.0).', slowNote: 'RoFormer-Modelle sind auf der CPU sehr langsam: rechne mit einem Vielfachen der Stückdauer.',
+    needDownload: (n) => `${n} ist noch nicht geladen.`, colModel: 'Modell', colTask: 'Aufgabe', colLic: 'Lizenz', colSize: 'Größe',
+    tasks: { separate: 'Trennung', vocals: 'Gesang', drums: 'Schlagzeug', notes: 'Noten' }, usedModels: 'Verwendet',
+    stSeparate2: 'Bessere Trennung', stVocals: 'Gesang freistellen',
+    drumStemNames: { kick: 'Kick', bombo: 'Kick', snare: 'Snare', redoblante: 'Snare', toms: 'Toms', hihat: 'HiHat', cymbals: 'Becken', platillos: 'Becken/HiHat' },
     open: 'Musik öffnen', reconvert: 'Neu konvertieren', save: 'Speichern', help: 'Hilfe', info: 'Info',
     dropTitle: 'Musik hier ablegen', dropSub: 'oder „Musik öffnen“ klicken – MP3, FLAC oder WAV (auch OGG, M4A, AIFF)',
     song: 'Song', title: 'Titel', length: 'Länge', tempo: 'Tempo', key: 'Tonart', parts: 'Spuren', channels: 'Kanäle',
@@ -38,6 +47,15 @@ export const T = {
     },
   },
   en: {
+    aiModels: 'AI models', aiSep: 'Separation', aiVocals: 'Vocals', aiDrums: 'Drums', reanalyze: 'Analyse again', manageModels: 'Models …',
+    optVocalsStd: 'from the separation', optDsp: 'without AI (frequency bands)', slow: 'slow', dlSize: (mb) => `⇩ ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB'}`,
+    download: 'Download', remove: 'Delete', installed: 'installed', builtin: 'built in', cancelDl: 'Cancel',
+    modelsHead: 'AI models', modelsIntro: 'The built-in models are enough for everything. The additional models are downloaded on first use from the music2sid GitHub release and keep their own licence. Like everything else they run locally on your computer.',
+    ncNote: 'LarsNet is licensed for non-commercial use only (CC BY-NC 4.0).', slowNote: 'RoFormer models are very slow on the CPU: expect several times the length of the piece.',
+    needDownload: (n) => `${n} has not been downloaded yet.`, colModel: 'Model', colTask: 'Task', colLic: 'Licence', colSize: 'Size',
+    tasks: { separate: 'Separation', vocals: 'Vocals', drums: 'Drums', notes: 'Notes' }, usedModels: 'Used',
+    stSeparate2: 'Better separation', stVocals: 'Isolating vocals',
+    drumStemNames: { kick: 'Kick', bombo: 'Kick', snare: 'Snare', redoblante: 'Snare', toms: 'Toms', hihat: 'Hi-hat', cymbals: 'Cymbals', platillos: 'Cymbals/hi-hat' },
     open: 'Open music', reconvert: 'Convert again', save: 'Save', help: 'Help', info: 'About',
     dropTitle: 'Drop music here', dropSub: 'or click “Open music” – MP3, FLAC or WAV (also OGG, M4A, AIFF)',
     song: 'Song', title: 'Title', length: 'Length', tempo: 'Tempo', key: 'Key', parts: 'Parts', channels: 'Channels',
@@ -96,6 +114,7 @@ export const HELP = {
 <li><b>SID-Instrumente:</b> Für jede Spur schneidet music2sid einen typischen Ton aus und lässt ihn vom Klassifizierer aus mod2sid anhören. Der wählt ein SID-Instrument aus der Bibliothek (über 160 Instrumente) und passt die Hüllkurve an. In der Tabelle kannst du jedes Instrument tauschen und Original und SID vergleichen.</li>
 <li><b>1, 2, 4, 6 oder 8 SIDs</b> (3 bis 24 Stimmen). Bei wenigen Stimmen entscheidet der Arranger, was wichtig ist: Gesang bzw. Melodie, Bass, Bassdrum und Snare zuerst, dann Begleitung. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.</li>
 <li><b>Vorhören</b> mit eingebautem 6502- und SID-Emulator (6581/8580), A/B-Vergleich mit dem Original, Stimmen stumm/solo, Lautstärke (Standard 80 %).</li>
+<li><b>KI-Modelle:</b> Links wählst du, welche KI trennt (Demucs 6s, Demucs ft oder BS-RoFormer), ob ein Spezialmodell den Gesang freistellt (Mel-Band RoFormer) und wie das Schlagzeug zerlegt wird (DrumSep, LarsNet oder ohne KI). Zusatzmodelle werden beim ersten Gebrauch geladen. Mit „Neu analysieren“ vergleichst du die Ergebnisse.</li>
 <li><b>Speichern:</b> .sid (eigener GoatTracker-kompatibler Player ab $1000) und je nach SID-Anzahl .sng für GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) oder .ggt für C64 GrooveGoat (4–8 SIDs, 6 SIDs als 8-SID-Song).</li>
 </ol>
 <h3>Gut zu wissen</h3>
@@ -114,6 +133,7 @@ export const HELP = {
 <li><b>SID instruments:</b> for every part music2sid cuts out a typical note and lets the mod2sid classifier listen to it. It picks a SID instrument from the library (more than 160) and fits the envelope. In the table you can swap every instrument and compare original and SID.</li>
 <li><b>1, 2, 4, 6 or 8 SIDs</b> (3 to 24 voices). With few voices the arranger decides what matters: vocal or melody, bass, kick and snare first, then the backing. Drums are combined with bass or melody on one voice.</li>
 <li><b>Preview</b> with the built-in 6502 and SID emulator (6581/8580), A/B against the original, mute/solo voices, volume (default 80 %).</li>
+<li><b>AI models:</b> on the left you choose which AI separates (Demucs 6s, Demucs ft or BS-RoFormer), whether a special model isolates the vocals (Mel-Band RoFormer) and how the drums are split (DrumSep, LarsNet or without AI). Additional models are downloaded on first use. Use “Analyse again” to compare the results.</li>
 <li><b>Save:</b> .sid (own GoatTracker-compatible player at $1000) and, depending on the SID count, .sng for GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) or .ggt for C64 GrooveGoat (4–8 SIDs, 6 SIDs as an 8-SID song).</li>
 </ol>
 <h3>Good to know</h3>
