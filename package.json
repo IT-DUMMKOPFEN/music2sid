@@ -1,0 +1,156 @@
+{
+  "name": "music2sid",
+  "productName": "music2sid",
+  "version": "0.1.0",
+  "description": "Converts music (MP3, FLAC, WAV) into C64 SID music with AI stem separation and note detection (2-16 SIDs)",
+  "author": {
+    "name": "IT-DUMMKOPFEN",
+    "email": "it-dummkopfen@users.noreply.github.com"
+  },
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "src/main/main.cjs",
+  "homepage": "https://github.com/IT-DUMMKOPFEN/music2sid",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/IT-DUMMKOPFEN/music2sid.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node tools/test/selftest.mjs",
+    "dist:mac": "electron-builder --mac --arm64 --x64 --publish never",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:linux": "electron-builder --linux --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^35.7.5",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "de.it-dummkopfen.music2sid",
+    "productName": "music2sid",
+    "copyright": "\u00a9 IT-DUMMKOPFEN \u2013 GPL-3.0",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "LICENSE"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.music",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false
+    },
+    "compression": "maximum",
+    "electronLanguages": [
+      "de",
+      "en",
+      "en-US"
+    ],
+    "asar": true,
+    "fileAssociations": [
+      {
+        "ext": "mp3",
+        "name": "MP3",
+        "role": "Viewer"
+      },
+      {
+        "ext": "flac",
+        "name": "FLAC",
+        "role": "Viewer"
+      },
+      {
+        "ext": "wav",
+        "name": "WAV",
+        "role": "Viewer"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "music2sid-${version}-win-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "music2sid-${version}-win-x64-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "music2sid-${version}-win-x64-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "Audio",
+      "synopsis": "Music (MP3/FLAC/WAV) to C64 SID converter",
+      "artifactName": "music2sid-${version}-linux-${arch}.${ext}"
+    },
+    "deb": {
+      "depends": [
+        "libnss3",
+        "libgtk-3-0",
+        "libasound2"
+      ]
+    },
+    "extraResources": [
+      {
+        "from": "models",
+        "to": "models",
+        "filter": [
+          "htdemucs_6s.onnx",
+          "htdemucs_6s.json",
+          "basic_pitch.onnx"
+        ]
+      }
+    ],
+    "asarUnpack": [
+      "src/main/**",
+      "src/core/**",
+      "node_modules/onnxruntime-web/**",
+      "node_modules/onnxruntime-common/**"
+    ],
+    "npmRebuild": false
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.22.0"
+  }
+}
