@@ -1,0 +1,63 @@
+name: Export optional AI models (release models-v2)
+
+# Optional separation models, downloaded by the app on first use (not bundled):
+#   htdemucs_ft (Meta, MIT) · BS-RoFormer 4 stems (ZFTurbo, MIT) · Mel-Band RoFormer vocals (Kimberley Jensen, MIT/GPL-3.0)
+#   DrumSep (inagoy, MIT) · LarsNet (Politecnico di Milano, CC BY-NC 4.0)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/models/**', '.github/workflows/models2.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [htdemucs_ft, bs_roformer, melband_kim, drumsep, larsnet]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install PyTorch (CPU) and tools
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install demucs onnx onnxruntime numpy einops pyyaml rotary_embedding_torch beartype librosa ml_collections gdown
+          git clone --depth 1 https://github.com/ZFTurbo/Music-Source-Separation-Training zft
+          git clone --depth 1 https://github.com/polimi-ispl/larsnet larsnet
+          mkdir -p out w
+      - name: Export ${{ matrix.model }}
+        env: { ZFT: zft }
+        run: |
+          set -e
+          E=tools/models/export_models.py
+          case "${{ matrix.model }}" in
+            htdemucs_ft)
+              python $E demucs htdemucs_ft out/htdemucs_ft ;;
+            bs_roformer)
+              R=https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.12
+              curl -sSLf -o w/cfg.yaml $R/config_bs_roformer_384_8_2_485100.yaml
+              curl -sSLf -o w/m.ckpt $R/model_bs_roformer_ep_17_sdr_9.6568.ckpt
+              python $E roformer bs w/cfg.yaml w/m.ckpt out/bs_roformer ;;
+            melband_kim)
+              curl -sSLf -o w/m.ckpt https://huggingface.co/KimberleyJSN/melbandroformer/resolve/main/MelBandRoformer.ckpt
+              python $E roformer mel zft/configs/KimberleyJensen/config_vocals_mel_band_roformer_kj.yaml w/m.ckpt out/melband_kim ;;
+            drumsep)
+              curl -sSLf -o w/drumsep.th https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.5/model_drumsep.th
+              python $E drumsep w/drumsep.th zft/configs/config_drumsep.yaml out/drumsep ;;
+            larsnet)
+              gdown 1U8-5924B1ii1cjv9p0MTPzayb00P4qoL -O w/larsnet.zip
+              unzip -q w/larsnet.zip -d w/lars
+              D=$(dirname $(find w/lars -name 'pretrained_kick_unet.pth' | head -1))/..
+              python $E larsnet "$D" larsnet out/larsnet ;;
+          esac
+          ls -la out
+      - name: Upload to release models-v2
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          gh release view models-v2 >/dev/null 2>&1 || gh release create models-v2 --prerelease --title "Optional AI models v2" --notes "Optional ONNX models for music2sid, downloaded by the app on first use. Each model keeps its own licence: htdemucs_ft (Meta, MIT), BS-RoFormer 4 stems (ZFTurbo, MIT), Mel-Band RoFormer vocals (Kimberley Jensen, MIT/GPL-3.0), DrumSep (inagoy, MIT), LarsNet (Politecnico di Milano, CC BY-NC 4.0 – non-commercial use only)." || true
+          gh release upload models-v2 out/* --clobber
