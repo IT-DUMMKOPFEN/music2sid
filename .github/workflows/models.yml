@@ -1,0 +1,37 @@
+name: Export AI models (Demucs + Basic Pitch → ONNX)
+
+# Builds the ONNX models once and stores them in the release "models-v1".
+# The app build (build.yml) downloads them from there and bundles them.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/models/**', '.github/workflows/models.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install PyTorch (CPU), Demucs, ONNX
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install demucs onnx onnxruntime numpy einops pyyaml
+          pip download basic-pitch==0.4.0 --no-deps -d bp && cd bp && unzip -q basic_pitch-*.whl
+      - name: Export htdemucs_6s
+        run: |
+          mkdir -p out
+          python tools/models/export_demucs.py htdemucs_6s out/htdemucs_6s.onnx --check
+          rm -f out/*.npy
+          cp bp/basic_pitch/saved_models/icassp_2022/nmp.onnx out/basic_pitch.onnx
+          ls -la out
+      - name: Upload to release models-v1
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          gh release view models-v1 >/dev/null 2>&1 || gh release create models-v1 --title "AI models v1" --notes "ONNX models for music2sid: Demucs v4 htdemucs_6s (MIT, Meta) and Basic Pitch (Apache-2.0, Spotify)." --prerelease
+          gh release upload models-v1 out/* --clobber
