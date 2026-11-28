@@ -35,9 +35,13 @@ export async function analyzeAudio(audio, models, Tensor, { onProgress = () => {
   onProgress('separate', 0);
   const stems = preStems || await separate(models.demucs.session, Tensor, models.demucs.meta, ch, { onProgress: (p) => onProgress('separate', p) });
   const notes = {};
+  const rmsOf = (x) => { let a = 0; for (let i = 0; i < x.length; i += 8) a += x[i] * x[i]; return Math.sqrt(a / (x.length / 8)) || 1e-9; };
+  const mixRms = rmsOf(ch[0]);
   for (let i = 0; i < PITCHED.length; i++) {
     const s = PITCHED[i];
     if (!stems[s]) continue;
+    // (nearly) silent stems are skipped: they are not used anyway (see transcribe.js) and cost time
+    if (20 * Math.log10(rmsOf(stems[s][0]) / mixRms) < -40) { notes[s] = []; continue; }
     onProgress('notes', i / PITCHED.length, s);
     notes[s] = await detectNotes(models.pitch.session, Tensor, stems[s], rate, NOTE_OPTS[s]);
   }

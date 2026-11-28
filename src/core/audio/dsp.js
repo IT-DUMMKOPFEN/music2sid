@@ -52,23 +52,47 @@ export function toMono(channels) {
   return o;
 }
 
-// windowed-sinc resampler (good enough for analysis and model input)
+// windowed-sinc resampler with a precomputed polyphase kernel table (rational ratios like 44100 -> 22050
+// or 48000 -> 44100 have few distinct phases); good enough for analysis and model input
+const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
 export function resample(x, from, to) {
   if (from === to) return Float32Array.from(x);
-  const ratio = to / from, n = Math.floor(x.length * ratio), o = new Float32Array(n);
-  const cut = Math.min(1, ratio) * 0.95, half = 16;
-  for (let i = 0; i < n; i++) {
-    const t = i / ratio, c = Math.floor(t);
-    let acc = 0, ws = 0;
-    for (let k = c - half + 1; k <= c + half; k++) {
-      if (k < 0 || k >= x.length) continue;
-      const d = t - k, a = Math.PI * d * cut;
-      const sinc = d === 0 ? 1 : Math.sin(a) / a;
-      const win = 0.5 + 0.5 * Math.cos(Math.PI * d / half);
-      const w = sinc * win;
-      acc += x[k] * w; ws += w;
+  from = Math.round(from); to = Math.round(to);
+  const g = gcd(from, to), P = to / g, Q = from / g; // output i sits at input position i * Q / P
+  const n = Math.floor(x.length * P / Q), o = new Float32Array(n);
+  const ratio = P / Q, cut = Math.min(1, ratio) * 0.95, half = 16, taps = 2 * half;
+  const phases = P <= 4096 ? P : 0;
+  let table = null;
+  if (phases) {
+    table = new Float32Array(phases * taps);
+    for (let ph = 0; ph < phases; ph++) {
+      const frac = ph / P; let ws = 0;
+      for (let j = 0; j < taps; j++) {
+        const d = frac - (j - half + 1), a = Math.PI * d * cut;
+        const w = (d === 0 ? 1 : Math.sin(a) / a) * (0.5 + 0.5 * Math.cos(Math.PI * d / half));
+        table[ph * taps + j] = w; ws += w;
+      }
+      for (let j = 0; j < taps; j++) table[ph * taps + j] /= ws;
     }
-    o[i] = ws ? acc / ws : 0;
+  }
+  for (let i = 0; i < n; i++) {
+    const num = i * Q, c = Math.floor(num / P), ph = num - c * P;
+    let acc = 0;
+    if (table) {
+      const base = ph * taps, k0 = c - half + 1;
+      if (k0 >= 0 && k0 + taps <= x.length) for (let j = 0; j < taps; j++) acc += x[k0 + j] * table[base + j];
+      else for (let j = 0; j < taps; j++) { const k = k0 + j; if (k >= 0 && k < x.length) acc += x[k] * table[base + j]; }
+    } else {
+      const t = num / P; let ws = 0;
+      for (let k = c - half + 1; k <= c + half; k++) {
+        if (k < 0 || k >= x.length) continue;
+        const d = t - k, a = Math.PI * d * cut;
+        const w = (d === 0 ? 1 : Math.sin(a) / a) * (0.5 + 0.5 * Math.cos(Math.PI * d / half));
+        acc += x[k] * w; ws += w;
+      }
+      acc = ws ? acc / ws : 0;
+    }
+    o[i] = acc;
   }
   return o;
 }

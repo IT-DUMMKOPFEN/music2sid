@@ -76,10 +76,16 @@ export function notesFromOutput(out, { onsetThresh = 0.5, frameThresh = 0.3, min
     notes.push({ t0: start, t1: i, midi: k + MIDI_OFFSET, amp: mean(start, i, k) });
   }
   if (melodia) {
-    for (;;) {
-      let best = frameThresh, bt = -1, bk = -1;
-      for (let t = 0; t < T; t++) { const r = energy[t]; for (let k = 0; k < NB; k++) if (r[k] > best) { best = r[k]; bt = t; bk = k; } }
-      if (bt < 0) break;
+    // repeatedly take the strongest remaining frame activation (energy values only ever drop to 0,
+    // so one descending sort replaces the argmax over the whole matrix in every step)
+    const cells = [];
+    for (let t = 0; t < T; t++) { const r = energy[t]; for (let k = 0; k < NB; k++) if (r[k] > frameThresh) cells.push(t * NB + k); }
+    const val = new Float32Array(cells.length);
+    cells.forEach((c, i) => { val[i] = energy[Math.floor(c / NB)][c % NB]; });
+    const order = Array.from(cells.keys()).sort((a, b) => val[b] - val[a]);
+    for (const oi of order) {
+      const bt = Math.floor(cells[oi] / NB), bk = cells[oi] % NB;
+      if (!(energy[bt][bk] > frameThresh)) continue;
       energy[bt][bk] = 0;
       const clear = (t) => { energy[t][bk] = 0; if (bk < NB - 1) energy[t][bk + 1] = 0; if (bk > 0) energy[t][bk - 1] = 0; };
       let i = bt + 1, c = 0;

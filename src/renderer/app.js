@@ -84,7 +84,9 @@ async function loadSongIntoPlayer(autoplay, frame = 0) {
 // SID time <-> original time (the SID plays whole frames per row)
 function sidRowSec() {
   if (!S.ctx) return 0.125;
-  const fpr = Math.max(2, Math.round(S.ctx.grid.rowSec * 50 * 2) / 2);
+  // same rounding as the arranger (arrange.js tempoCmd): x.5 frames via funktempo, else whole frames
+  const f = S.ctx.grid.rowSec * 50, fl = Math.floor(f), frac = f - fl;
+  const fpr = (frac > 0.3 && frac < 0.7 && fl >= 2) ? fl + 0.5 : Math.max(2, Math.round(f));
   return fpr / FPS;
 }
 const sidToOrig = (sec) => S.ctx ? S.ctx.startTime + sec / sidRowSec() * S.ctx.grid.rowSec : sec;
