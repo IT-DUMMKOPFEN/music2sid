@@ -206,9 +206,8 @@ export class SIDPlayer {
   }
   get sid() { return this.chips[0]; }
   get sid2() { return this.chips[1] || this.chips[0]; }
-  load(psidBytes, song = 0, sids = null) {
+  load(psidBytes, song = 0) {
     this.tune = parsePSID(psidBytes);
-    if (sids && sids.length) this.tune.sids = sids.slice(); // more SIDs than PSID v5 can describe (preview of 16 SIDs)
     this.song = song;
     this.restart();
   }

@@ -5,7 +5,6 @@ import { setModel, modelInfo } from '../core/classifier.js';
 import { PRESETS, PRESET_BY_ID, CATEGORIES, CLASS_PRESETS, presetName } from '../core/library.js';
 import { fitADSR } from '../core/analyze.js';
 import { auditionSID } from '../core/audition.js';
-import { SIDPlayer } from '../core/sid.js';
 import { SMP_RATE } from '../core/audio/transcribe.js';
 import { T, CLASS_NAMES, HELP } from './i18n.js';
 
@@ -20,7 +19,7 @@ const S = {
   theme: LS.get('theme', 'dark'),
   ai: null, ctx: null, analysis: null, result: null, file: null, seed: 1, variant: 1, bpm: 0,
   assign: {}, manual: new Set(),
-  mode: 'sid', playing: false, frame: 0, mute: new Array(48).fill(false), solo: -1,
+  mode: 'sid', playing: false, frame: 0, mute: new Array(24).fill(false), solo: -1,
   audio: null, node: null, gain: null, origBuf: null, src: null, srcStart: 0, origOffset: 0, stemSolo: null, stemBufs: {},
   loaded: 'none', savedDir: LS.get('savedDir', ''),
 };
@@ -75,10 +74,10 @@ async function ensureAudio() {
 function sidMsg(m) { if (S.node) S.node.port.postMessage(m); }
 const sidCount = () => +$('#optSids').value || 4;
 const nVoices = () => (S.result ? S.result.voices : sidCount() * 3);
-function muteMask() { return Array.from({ length: 48 }, (_, v) => S.solo >= 0 ? v !== S.solo : S.mute[v]); }
+function muteMask() { return Array.from({ length: 24 }, (_, v) => S.solo >= 0 ? v !== S.solo : S.mute[v]); }
 async function loadSongIntoPlayer(autoplay, frame = 0) {
   await ensureAudio();
-  sidMsg({ type: 'load', psid: S.result.preview, sids: S.result.previewSids, model: $('#optModel').value, mute: muteMask(), autoplay, frame });
+  sidMsg({ type: 'load', psid: S.result.sid, model: $('#optModel').value, mute: muteMask(), autoplay, frame });
   S.loaded = 'song';
 }
 // SID time <-> original time (the SID plays whole frames per row)
@@ -231,7 +230,7 @@ async function openFile(f) {
     console.error(e); setStatus(t('errLoad') + ': ' + (e.message || e).toString().split('\n')[0]);
   } finally { busy(false); }
 }
-function polyCount() { const v = +$('#optPoly').value; if (v) return v; const n = sidCount(); return n >= 12 ? 6 : n >= 8 ? 4 : n >= 4 ? 3 : 2; }
+function polyCount() { const v = +$('#optPoly').value; if (v) return v; const n = sidCount(); return n >= 8 ? 4 : n >= 4 ? 3 : 2; }
 function aiInput() {
   const a = S.ai, stems = {};
   for (const [k, v] of Object.entries(a.stems)) stems[k] = [v];
@@ -306,25 +305,13 @@ function wavBytes(chans, rate) {
   let o = 44; for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) { b.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(chans[k][i] * 32767))), true); o += 2; }
   return new Uint8Array(b.buffer);
 }
-function renderSidWav() {
-  const pl = new SIDPlayer(44100, $('#optModel').value);
-  pl.load(S.result.preview, 0, S.result.previewSids);
-  const out = new Float32Array(Math.round(44100 * Math.min(600, S.result.seconds + 1)));
-  pl.generate(out);
-  let pk = 1e-6; for (const v of out) pk = Math.max(pk, Math.abs(v));
-  const g = Math.min(4, 0.9 / pk); for (let i = 0; i < out.length; i++) out[i] *= g;
-  return wavBytes([out], 44100);
-}
 function baseName() {
   return ((S.file && S.file.name) || 'tune').replace(/\.[^.]{1,5}$/, '').replace(/[^\w\- .()]+/g, '_').trim() || 'tune';
 }
 async function save() {
   if (!S.result) return;
-  const r0 = S.result, files = [];
-  const tag = `_${r0.sids}sid`;
-  for (const p of r0.sidParts) files.push({ suffix: tag + (p.suffix ? '_' + p.suffix : ''), ext: 'sid', data: p.psid });
-  for (const s of r0.songs) files.push({ suffix: tag + (s.suffix ? '_' + s.suffix : ''), ext: s.ext, data: s.data });
-  if (r0.sids === 16) { setStatus('WAV …'); await new Promise(r => setTimeout(r, 20)); files.push({ suffix: tag, ext: 'wav', data: renderSidWav() }); }
+  const r0 = S.result, tag = `_${r0.sids}sid`;
+  const files = [{ suffix: tag, ext: 'sid', data: r0.sid }, ...r0.songs.map(x => ({ suffix: tag, ext: x.ext, data: x.data }))];
   const dir = S.file && S.file.path ? S.file.path.replace(/[\\/][^\\/]*$/, '') : S.savedDir;
   const r = await api.saveOutput({ baseName: baseName(), files, defaultDir: dir });
   if (r) {
@@ -357,7 +344,7 @@ function renderKiInfo() {
 function renderStats() {
   if (!S.result) return;
   const r = S.result;
-  $('#outStats').textContent = t('stats', { sids: `${r.sids} SIDs ($D400…$${(0xD400 + (r.sids - 1) * 32).toString(16).toUpperCase()})`, patterns: r.song.patterns.length, instr: r.song.instr.length, size: r.sidInfo.size });
+  $('#outStats').textContent = t('stats', { sids: r.sids === 1 ? '1 SID ($D400)' : `${r.sids} SIDs ($D400…$${(0xD400 + (r.sids - 1) * 32).toString(16).toUpperCase()})`, patterns: r.song.patterns.length, instr: r.song.instr.length, size: r.sidInfo.size });
   const w = [t('ggtNote', r.sids)];
   if (r.truncated) w.push(t('trunc'));
   if (r.overflow) w.push(t('ovf'));
@@ -387,7 +374,7 @@ function renderVoiceBtns() {
   const nv = nVoices();
   for (let v = 0; v < nv; v++) {
     const b = document.createElement('button'); b.className = 'vbtn';
-    b.innerHTML = `<i style="background:var(--c${v % 6})"></i>${'ABCDEFGHIJKLMNOP'[Math.floor(v / 3)]}${(v % 3) + 1}`;
+    b.innerHTML = `<i style="background:var(--c${v % 6})"></i>${'ABCDEFGH'[Math.floor(v / 3)]}${(v % 3) + 1}`;
     b.title = `${t('mute')} (Klick) · ${t('solo')} (Doppelklick / double click)`;
     if (S.solo >= 0 ? S.solo !== v : S.mute[v]) b.classList.add('off');
     if (S.solo === v) b.classList.add('solo');

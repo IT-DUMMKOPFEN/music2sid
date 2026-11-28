@@ -24,13 +24,11 @@ export const T = {
     stemsHead: 'Getrennte Spuren (KI)', stemsEmpty: 'Nach dem Öffnen zerlegt die KI das Stück in Drums, Bass, Gesang, Gitarre, Piano und Rest.', saveStems: 'Als WAV speichern',
     stemNames: { drums: 'Drums', bass: 'Bass', vocals: 'Gesang', guitar: 'Gitarre', piano: 'Piano', other: 'Rest (Synth, Streicher …)' },
     trunc: 'Achtung: Das Stück passt nicht ganz in den C64-Speicher bzw. die 208 Patterns und wurde gekürzt. Mit weniger SIDs oder weniger Akkord-Stimmen passt mehr hinein.',
-    ggtNote: (n) => n === 2 ? '2 SIDs: gespeichert als .sid (PSID v3) und .sng für GoatTracker Stereo.'
-      : n <= 8 ? `${n} SIDs: gespeichert als .sid (PSID v5) und .ggt für C64 GrooveGoat${n === 6 ? ' (als 8-SID-Song, SID 7 und 8 bleiben still)' : ''}.`
-        : n === 12 ? '12 SIDs: eine .sid (PSID v5, $D400–$D560). GrooveGoat kann höchstens 8 SIDs, deshalb zwei .ggt: _A (SID 1–8) und _B (SID 9–12).'
-          : '16 SIDs: PSID v5 beschreibt höchstens 15 SIDs. Gespeichert werden zwei gleichzeitig startende 8-SID-Tunes _A.sid und _B.sid (und zwei .ggt) plus eine WAV-Aufnahme aller 16 SIDs.',
+    ggtNote: (n) => n === 1 ? '1 SID: gespeichert als .sid (PSID v2) und .sng für GoatTracker 2.' : n === 2 ? '2 SIDs: gespeichert als .sid (PSID v3) und .sng für GoatTracker Stereo.'
+      : `${n} SIDs: gespeichert als .sid (PSID v5) und .ggt für C64 GrooveGoat${n === 6 ? ' (als 8-SID-Song, SID 7 und 8 bleiben still)' : ''}.`,
     ovf: 'Hinweis: Tabellen fast voll – einige Effekte wurden vereinfacht.',
     close: 'Schließen', cancel: 'Abbrechen',
-    sidChips: 'SID-Chips', sidHint: 'Mehr SIDs = mehr Stimmen (3 je SID): mehr Spuren und Akkorde klingen gleichzeitig. 2 SIDs: GoatTracker Stereo (.sng), 4–8 SIDs: C64 GrooveGoat (.ggt), 12/16 SIDs: siehe Hinweis nach dem Konvertieren.',
+    sidChips: 'SID-Chips', sidHint: 'Mehr SIDs = mehr Stimmen (3 je SID): mehr Spuren und Akkorde klingen gleichzeitig. 1 SID: GoatTracker 2 (.sng), 2 SIDs: GoatTracker Stereo (.sng), 4–8 SIDs: C64 GrooveGoat (.ggt). SIDs liegen ab $D400 in Schritten von $20.',
     busyTitle: 'Die KI hört zu …', busyNote: 'Beim ersten Mal und bei langen Stücken dauert das einen Moment (etwa so lange wie das Stück, auf schnellen Rechnern kürzer). Alles läuft lokal auf deinem Rechner.',
     stModels: 'KI-Modelle laden', stSeparate: 'Spuren trennen (Demucs)', stNotes: 'Noten erkennen (Basic Pitch)', stDrums: 'Schlagzeug erkennen', stTempo: 'Tempo und Takt finden', stBuild: 'SID bauen',
     roles: {
@@ -63,13 +61,11 @@ export const T = {
     stemsHead: 'Separated parts (AI)', stemsEmpty: 'After opening, the AI splits the piece into drums, bass, vocals, guitar, piano and the rest.', saveStems: 'Save as WAV',
     stemNames: { drums: 'Drums', bass: 'Bass', vocals: 'Vocals', guitar: 'Guitar', piano: 'Piano', other: 'Other (synth, strings …)' },
     trunc: 'Note: the piece does not fully fit into the C64 memory or the 208 patterns and has been shortened. With fewer SIDs or fewer chord voices more of it fits.',
-    ggtNote: (n) => n === 2 ? '2 SIDs: saved as .sid (PSID v3) and .sng for GoatTracker Stereo.'
-      : n <= 8 ? `${n} SIDs: saved as .sid (PSID v5) and .ggt for C64 GrooveGoat${n === 6 ? ' (as an 8-SID song, SID 7 and 8 stay silent)' : ''}.`
-        : n === 12 ? '12 SIDs: one .sid (PSID v5, $D400–$D560). GrooveGoat supports at most 8 SIDs, so there are two .ggt files: _A (SID 1–8) and _B (SID 9–12).'
-          : '16 SIDs: PSID v5 describes at most 15 SIDs. Saved as two 8-SID tunes _A.sid and _B.sid that start together (and two .ggt files) plus a WAV recording of all 16 SIDs.',
+    ggtNote: (n) => n === 1 ? '1 SID: saved as .sid (PSID v2) and .sng for GoatTracker 2.' : n === 2 ? '2 SIDs: saved as .sid (PSID v3) and .sng for GoatTracker Stereo.'
+      : `${n} SIDs: saved as .sid (PSID v5) and .ggt for C64 GrooveGoat${n === 6 ? ' (as an 8-SID song, SID 7 and 8 stay silent)' : ''}.`,
     ovf: 'Note: tables nearly full – some effects were simplified.',
     close: 'Close', cancel: 'Cancel',
-    sidChips: 'SID chips', sidHint: 'More SIDs = more voices (3 per SID): more parts and chords sound at the same time. 2 SIDs: GoatTracker Stereo (.sng), 4–8 SIDs: C64 GrooveGoat (.ggt), 12/16 SIDs: see the note after converting.',
+    sidChips: 'SID chips', sidHint: 'More SIDs = more voices (3 per SID): more parts and chords sound at the same time. 1 SID: GoatTracker 2 (.sng), 2 SIDs: GoatTracker Stereo (.sng), 4–8 SIDs: C64 GrooveGoat (.ggt). SIDs from $D400 in steps of $20.',
     busyTitle: 'The AI is listening …', busyNote: 'The first time and for long pieces this takes a while (about as long as the piece, less on fast computers). Everything runs locally on your computer.',
     stModels: 'Loading AI models', stSeparate: 'Separating parts (Demucs)', stNotes: 'Detecting notes (Basic Pitch)', stDrums: 'Detecting drums', stTempo: 'Finding tempo and bars', stBuild: 'Building the SID',
     roles: {
@@ -98,16 +94,15 @@ export const HELP = {
 <li><b>Schlagzeug:</b> In der Drum-Spur werden Bassdrum, Snare, Toms, HiHat und Becken getrennt erkannt.</li>
 <li><b>Tempo und Takt</b> werden aus den Anschlägen bestimmt. Die Noten landen auf einem 16tel-Raster. Liegt das Tempo daneben (halb oder doppelt), korrigierst du es links mit ½ bzw. ×2 oder trägst es ein.</li>
 <li><b>SID-Instrumente:</b> Für jede Spur schneidet music2sid einen typischen Ton aus und lässt ihn vom Klassifizierer aus mod2sid anhören. Der wählt ein SID-Instrument aus der Bibliothek (über 160 Instrumente) und passt die Hüllkurve an. In der Tabelle kannst du jedes Instrument tauschen und Original und SID vergleichen.</li>
-<li><b>2, 4, 6, 8, 12 oder 16 SIDs</b> (6 bis 48 Stimmen). Bei wenigen Stimmen entscheidet der Arranger, was wichtig ist: Gesang bzw. Melodie, Bass, Bassdrum und Snare zuerst, dann Begleitung. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.</li>
+<li><b>1, 2, 4, 6 oder 8 SIDs</b> (3 bis 24 Stimmen). Bei wenigen Stimmen entscheidet der Arranger, was wichtig ist: Gesang bzw. Melodie, Bass, Bassdrum und Snare zuerst, dann Begleitung. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.</li>
 <li><b>Vorhören</b> mit eingebautem 6502- und SID-Emulator (6581/8580), A/B-Vergleich mit dem Original, Stimmen stumm/solo, Lautstärke (Standard 80 %).</li>
-<li><b>Speichern:</b> .sid (eigener GoatTracker-kompatibler Player ab $1000) und je nach SID-Anzahl .sng für GoatTracker Stereo oder .ggt für C64 GrooveGoat.</li>
+<li><b>Speichern:</b> .sid (eigener GoatTracker-kompatibler Player ab $1000) und je nach SID-Anzahl .sng für GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) oder .ggt für C64 GrooveGoat (4–8 SIDs, 6 SIDs als 8-SID-Song).</li>
 </ol>
 <h3>Gut zu wissen</h3>
 <ul>
 <li>Die KI läuft komplett auf deinem Rechner, es wird nichts hochgeladen.</li>
 <li>Gesang wird als Melodie gespielt (Lead-Instrument), Text kann der SID nicht.</li>
 <li>Das Ergebnis ist eine Umsetzung, keine perfekte Kopie: Erkennung von Noten in dichten Mischungen ist schwer. Klare Aufnahmen mit wenigen Instrumenten klappen am besten.</li>
-<li>12 SIDs passen als eine PSID-v5-Datei ($D400–$D560). 16 SIDs gehen über das PSID-Format hinaus (höchstens 15 SIDs): Es entstehen zwei 8-SID-Tunes, die zusammen gestartet werden, plus eine WAV-Aufnahme.</li>
 </ul>`,
   en: `<h2>How music2sid works</h2>
 <ol>
@@ -117,15 +112,14 @@ export const HELP = {
 <li><b>Drums:</b> kick, snare, toms, hi-hat and cymbals are detected separately in the drum part.</li>
 <li><b>Tempo and bars</b> come from the onsets; notes are placed on a 16th grid. If the tempo is off (half or double), fix it on the left with ½ or ×2 or type it in.</li>
 <li><b>SID instruments:</b> for every part music2sid cuts out a typical note and lets the mod2sid classifier listen to it. It picks a SID instrument from the library (more than 160) and fits the envelope. In the table you can swap every instrument and compare original and SID.</li>
-<li><b>2, 4, 6, 8, 12 or 16 SIDs</b> (6 to 48 voices). With few voices the arranger decides what matters: vocal or melody, bass, kick and snare first, then the backing. Drums are combined with bass or melody on one voice.</li>
+<li><b>1, 2, 4, 6 or 8 SIDs</b> (3 to 24 voices). With few voices the arranger decides what matters: vocal or melody, bass, kick and snare first, then the backing. Drums are combined with bass or melody on one voice.</li>
 <li><b>Preview</b> with the built-in 6502 and SID emulator (6581/8580), A/B against the original, mute/solo voices, volume (default 80 %).</li>
-<li><b>Save:</b> .sid (own GoatTracker-compatible player at $1000) and, depending on the SID count, .sng for GoatTracker Stereo or .ggt for C64 GrooveGoat.</li>
+<li><b>Save:</b> .sid (own GoatTracker-compatible player at $1000) and, depending on the SID count, .sng for GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) or .ggt for C64 GrooveGoat (4–8 SIDs, 6 SIDs as an 8-SID song).</li>
 </ol>
 <h3>Good to know</h3>
 <ul>
 <li>The AI runs entirely on your computer, nothing is uploaded.</li>
 <li>Vocals are played as a melody (lead instrument); the SID cannot sing lyrics.</li>
 <li>The result is an arrangement, not a perfect copy: detecting notes in dense mixes is hard. Clear recordings with few instruments work best.</li>
-<li>12 SIDs fit into one PSID v5 file ($D400–$D560). 16 SIDs go beyond the PSID format (at most 15 SIDs): you get two 8-SID tunes that are started together, plus a WAV recording.</li>
 </ul>`,
 };

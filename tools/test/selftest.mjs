@@ -79,12 +79,12 @@ const bassA = an.samples.find(a => a.role === 'bass');
 ok(bassA && bassA.cls === 'bass', 'bass part gets a bass instrument');
 for (const sids of SID_CHOICES) {
   const r = convertMusic(ctx, an, { sids, title: 'selftest' });
-  const tunes = r.sidParts.map(p => parsePSID(p.psid));
-  const pl = new SIDPlayer(44100); pl.load(r.preview, 0, r.previewSids);
+  const tune = parsePSID(r.sid);
+  const pl = new SIDPlayer(44100); pl.load(r.sid);
   const buf = new Float32Array(44100 * 4); pl.generate(buf);
   let e = 0; for (const v of buf) e += v * v;
-  ok(r.voices === sids * 3 && tunes.every(t => t.sids.length === (sids > 15 ? 8 : sids)) && e > 1 && r.songs.length >= 1,
-    `${sids} SIDs: ${r.sidParts.length} .sid (${r.sidInfo.size} bytes), ${r.songs.map(s => s.ext).join('+')}, preview energy ${e.toFixed(0)}`);
+  ok(r.voices === sids * 3 && tune.sids.length === sids && e > 1 && r.songs[0].ext === (sids > 2 ? 'ggt' : 'sng'),
+    `${sids} SID(s): .sid ${r.sidInfo.size} bytes, .${r.songs[0].ext}, preview energy ${e.toFixed(0)}`);
 }
 console.log(fails ? `${fails} test(s) failed` : 'all tests passed');
 process.exit(fails ? 1 : 0);

@@ -34,10 +34,10 @@ for (const a of an.samples) if (a.used) console.log('  ', PARTS[a.role]?.de, '->
 t = Date.now();
 const res = convertMusic(ctx, an, { sids, title: base });
 console.log('convert', Date.now() - t, 'ms; sid bytes', res.sidInfo.size, 'truncated', !!res.truncated, 'voices', res.voices);
-for (const p of res.sidParts) fs.writeFileSync(path.join(out, `${base}${p.suffix ? '_' + p.suffix : ''}_${sids}sid.sid`), p.psid);
-for (const s of res.songs) fs.writeFileSync(path.join(out, `${base}${s.suffix ? '_' + s.suffix : ''}_${sids}sid.${s.ext}`), s.data);
+fs.writeFileSync(path.join(out, `${base}_${sids}sid.sid`), res.sid);
+for (const s of res.songs) fs.writeFileSync(path.join(out, `${base}_${sids}sid.${s.ext}`), s.data);
 if (seconds) {
-  const pl = new SIDPlayer(44100, '6581'); pl.load(res.preview, 0, res.previewSids);
+  const pl = new SIDPlayer(44100, '6581'); pl.load(res.sid);
   const buf = new Float32Array(Math.round(44100 * seconds)); const t2 = Date.now(); pl.generate(buf);
   console.log('render', (Date.now() - t2) / 1000, 's for', seconds, 's');
   await writeWav(path.join(out, `${base}_${sids}sid.wav`), [buf]);

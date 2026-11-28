@@ -696,11 +696,11 @@ VARSEND:
 VARSIZE = VARSEND - VARS
 `;
 
-// nv = 3 * number of SIDs (1, 2, 4, 6, 8, 12 or 16); SID k sits at $D400 + k * $20
+// nv = 3 * number of SIDs (1, 2, 4, 6 or 8); SID k sits at $D400 + k * $20
 export function playerAsm(nv = 3) {
   const nsid = Math.ceil(nv / 3);
   const zeros = new Array(nv).fill(0).join(',');
-  const offs = Array.from({ length: nv }, (_, v) => (Math.floor(v / 3) * 32 + (v % 3) * 7) & 0xFF).join(',');
+  const offs = Array.from({ length: nv }, (_, v) => Math.floor(v / 3) * 32 + (v % 3) * 7).join(',');
   let extra = '';
   for (let k = 1; k < nsid; k++) {
     const b = 0xD400 + k * 32;
@@ -709,14 +709,6 @@ export function playerAsm(nv = 3) {
   const clear = nsid > 1
     ? `ldx #0\n        lda #0\nclsid:  sta $D400,x\n        inx\n        bne clsid`
     : `ldx #$18\n        lda #0\nclsid:  sta $D400,x\n        dex\n        bpl clsid`;
-  // more than 8 SIDs: SIDs 9-16 live in the $D500 page, a page flag per voice picks the store block
-  let vx = VXOUT_LO, pg = '';
-  if (nsid > 8) {
-    const hiBlock = VXOUT_LO.replace('vx_out: ldy SIDOFF,x', 'vx_hi:').replace(/\$D4/g, '$D5');
-    vx = VXOUT_LO.replace('vx_out: ldy SIDOFF,x', 'vx_out: ldy SIDOFF,x\n        lda SIDPG,x\n        bne vx_hi') + '\n' + hiBlock;
-    pg = 'SIDPG: .byte ' + Array.from({ length: nv }, (_, v) => (Math.floor(v / 3) >= 8 ? 1 : 0)).join(',');
-  }
-  const clear2 = nsid > 8 ? clear + `\n        ldx #0\nclsid2: sta $D500,x\n        inx\n        bne clsid2` : clear;
-  return PLAYER_SRC.replace('VXOUT', vx).replace('SIDOFF: .byte SIDOFFS', 'SIDOFF: .byte SIDOFFS' + (pg ? '\n' + pg : '')).replace('CLEARSID', clear2).replace(/VBYTES/g, zeros).replace('SIDOFFS', offs).replace('SID2OUT', extra.replace(/\n$/, '')).replace(/NVM1/g, String(nv - 1));
+  return PLAYER_SRC.replace('VXOUT', VXOUT_LO).replace('CLEARSID', clear).replace(/VBYTES/g, zeros).replace('SIDOFFS', offs).replace('SID2OUT', extra.replace(/\n$/, '')).replace(/NVM1/g, String(nv - 1));
 }
 export const PLAYER_ASM = playerAsm(3);

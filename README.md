@@ -2,7 +2,7 @@
 
 # music2sid
 
-**Musik → C64-SID**: MP3, FLAC oder WAV öffnen, die KI zerlegt das Stück in Spuren (Drums, Bass, Gesang, Gitarre, Piano, Rest), erkennt die Noten, ordnet passende SID-Instrumente zu und baut daraus ein SID für **2, 4, 6, 8, 12 oder 16 SIDs**, dazu GoatTracker- bzw. C64-GrooveGoat-Songs zum Weiterbearbeiten.
+**Musik → C64-SID**: MP3, FLAC oder WAV öffnen, die KI zerlegt das Stück in Spuren (Drums, Bass, Gesang, Gitarre, Piano, Rest), erkennt die Noten, ordnet passende SID-Instrumente zu und baut daraus ein SID für **1, 2, 4, 6 oder 8 SIDs**, dazu GoatTracker- bzw. C64-GrooveGoat-Songs zum Weiterbearbeiten.
 App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deutsch/Englisch, kostenlos und quelloffen (GPL-3.0). *Done by IT-DUMMKOPFEN.*
 
 [English below](#english)
@@ -23,7 +23,7 @@ App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deuts
 - **SID-Instrumente**: Für jede Spur schneidet music2sid einen typischen, möglichst freistehenden Ton aus. Der KI-Klassifizierer aus [mod2sid](https://github.com/IT-DUMMKOPFEN/mod2sid) hört ihn sich an und wählt innerhalb der Instrumentenfamilie der Spur ein Instrument aus der Bibliothek (über 160 SID-Instrumente). Die Hüllkurve (ADSR) wird an den Ton angepasst.
   - Die Tonhöhe kommt aus der Notenerkennung, so gibt es keine Oktavfehler.
   - Jedes Instrument lässt sich tauschen, Original und SID kannst du vergleichen. Die App lernt deine Wahl.
-- **2, 4, 6, 8, 12 oder 16 SIDs** (6 bis 48 Stimmen):
+- **1, 2, 4, 6 oder 8 SIDs** (3 bis 24 Stimmen):
   - Bei wenigen Stimmen bevorzugt der Arranger Gesang bzw. Melodie, Bass, Bassdrum und Snare. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.
   - „Akkord-Stimmen je Instrument“ steuert, wie viel Begleitung übernommen wird (Auto: mehr bei mehr SIDs).
 - **Vorhören** mit eingebautem 6502- und SID-Emulator (6581/8580): A/B-Vergleich mit dem Original (zeitlich synchron), Stimmen stumm/solo, Oszilloskop, Notenansicht, **Lautstärkeregler (Standard 80 %)**.
@@ -31,12 +31,11 @@ App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deuts
 
   | SIDs | Dateien |
   |---|---|
+  | 1 | `.sid` (PSID v2) + `.sng` für GoatTracker 2 |
   | 2 | `.sid` (PSID v3, zweiter SID auf $D420) + `.sng` für GoatTracker Stereo |
   | 4, 6, 8 | `.sid` (PSID v5, SIDs ab $D400 in $20-Schritten) + `.ggt` für C64 GrooveGoat (6 SIDs als 8-SID-Song) |
-  | 12 | `.sid` (PSID v5, $D400–$D560) + zwei `.ggt` (`_A`: SID 1–8, `_B`: SID 9–12), weil GrooveGoat höchstens 8 SIDs kann |
-  | 16 | PSID v5 beschreibt höchstens 15 SIDs: zwei gleichzeitig zu startende 8-SID-Tunes `_A.sid` + `_B.sid`, zwei `.ggt` und eine WAV-Aufnahme aller 16 SIDs |
 
-  Der Player liegt ab $1000 und ist GoatTracker-kompatibel. 16 SIDs brauchen rund 17 000 der 19 656 Taktzyklen eines PAL-Frames.
+  Der Player liegt ab $1000 und ist GoatTracker-kompatibel.
 
 ## Installation
 
@@ -93,7 +92,7 @@ Geprüft: Die JavaScript-STFT/iSTFT um Demucs stimmt mit PyTorch überein (max. 
 | Tempo, Beats, Takt-Anfang | `src/core/audio/tempo.js` |
 | Spuren → Melodie/Akkord-Kanäle, Instrument-Samples, Patterns | `src/core/audio/transcribe.js` |
 | KI-Prozess (ONNX Runtime Web) | `src/main/ai-worker.mjs`, `src/main/ort.mjs` |
-| Klassifizierer, Bibliothek, Arranger, Player, SID-Emulation, SNG/GGT | aus mod2sid (`src/core/*.js`), erweitert auf 12 und 16 SIDs |
+| Klassifizierer, Bibliothek, Arranger, Player, SID-Emulation, SNG/GGT | aus mod2sid (`src/core/*.js`) |
 | Electron-App | `src/main/`, `src/renderer/` |
 
 **Grenzen:** Notenerkennung in dichten Mischungen ist schwer. Klare Aufnahmen mit wenigen Instrumenten werden am besten. Der SID hat keine Lautstärke pro Stimme, die Dynamik läuft über das Sustain-Level. Gesang wird als Melodie gespielt. Das Tempo ist im SID konstant, Stücke mit freiem Tempo laufen deshalb auseinander.
@@ -111,15 +110,15 @@ GPL-3.0, siehe [LICENSE](LICENSE).
 
 ## English
 
-**music2sid** turns music (**MP3, FLAC, WAV**, also OGG/M4A/AIFF) into **C64 SID music** on **2, 4, 6, 8, 12 or 16 SIDs**, plus GoatTracker (.sng) or C64 GrooveGoat (.ggt) songs. It is an Electron app for macOS (Apple Silicon + Intel), Windows and Linux, free and open source (GPL-3.0).
+**music2sid** turns music (**MP3, FLAC, WAV**, also OGG/M4A/AIFF) into **C64 SID music** on **1, 2, 4, 6 or 8 SIDs**, plus GoatTracker (.sng) or C64 GrooveGoat (.ggt) songs. It is an Electron app for macOS (Apple Silicon + Intel), Windows and Linux, free and open source (GPL-3.0).
 
 - **AI stem separation** with Demucs v4 (`htdemucs_6s`, MIT): drums, bass, vocals, guitar, piano, other. You can listen to every stem and save it as WAV.
 - **AI note detection** with Basic Pitch (Apache-2.0), polyphonic. Every stem becomes a melody voice and up to six chord voices; for vocals that is **lead** and **choir**.
 - **Drums**: kick, snare, toms, hi-hat (open/closed) and cymbals. **Tempo, beats and downbeat** are detected and the notes are put on a 16th grid. The tempo can be halved, doubled or typed in.
 - **SID instruments**: a typical note of every part is cut out and classified by the mod2sid AI within the part's instrument family. The envelope is fitted. The pitch comes from the note detection, so there are no octave errors. Instruments can be swapped, and the app learns your choices.
-- **2–16 SIDs**: the arranger prefers vocal/melody, bass, kick and snare when voices are scarce. “Chord voices per instrument” sets how much of the backing is kept.
+- **1–8 SIDs**: the arranger prefers vocal/melody, bass, kick and snare when voices are scarce. “Chord voices per instrument” sets how much of the backing is kept.
 - **Preview** with the built-in 6502 + SID emulator (6581/8580), time-synchronous A/B against the original, mute/solo, piano-roll view, **volume slider (default 80 %)**.
-- **Files**: 2 SIDs → PSID v3 + GoatTracker Stereo .sng. 4/6/8 → PSID v5 + GrooveGoat .ggt. 12 → one PSID v5 ($D400–$D560) + two .ggt (GrooveGoat supports at most 8 SIDs). 16 → PSID v5 describes at most 15 SIDs, so you get two synchronous 8-SID tunes, two .ggt and a WAV recording.
+- **Files**: 1 SID → PSID v2 + GoatTracker 2 .sng. 2 SIDs → PSID v3 + GoatTracker Stereo .sng. 4/6/8 → PSID v5 + C64 GrooveGoat .ggt (6 as an 8-SID song).
 - Models run locally with ONNX Runtime Web (WebAssembly) in a separate process; nothing is uploaded. The JavaScript STFT/iSTFT around Demucs matches PyTorch (max. difference 1e-5), and the Basic Pitch post-processing gives the same notes as the original Python package.
 
 Installation: download from Releases/Actions. The apps are unsigned: on macOS right-click → Open (or `xattr -cr /Applications/music2sid.app`), on Windows “More info” → “Run anyway”.

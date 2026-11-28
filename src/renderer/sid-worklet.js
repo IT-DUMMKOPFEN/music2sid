@@ -14,7 +14,7 @@ class SidProcessor extends AudioWorkletProcessor {
         case 'load':
           this.model = m.model || this.model;
           this.pl = new SIDPlayer(sampleRate, this.model);
-          this.pl.load(m.psid, 0, m.sids || null);
+          this.pl.load(m.psid);
           this.pl.setMute(m.mute || this.mute);
           if (m.frame) this.pl.seek(m.frame);
           this.playing = !!m.autoplay; this.stopAt = m.stopAfter ? Math.round(m.stopAfter * 50) + (m.frame || 0) : 0;

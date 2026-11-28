@@ -18,7 +18,7 @@ export function convertSong(mod, replay, analysis, opts = {}) {
     slides: 'soft', vibrato: 'orig', soundMatch: true, noDrums: false, twoVoices: false }, opts);
   // "2 voices": one SID, two voices, no drums (voice 3 stays free)
   if (o.twoVoices) { o.sids = 1; o.noDrums = true; }
-  const SIDS = [1, 2, 4, 6, 8, 12, 16].includes(+o.sids) ? +o.sids : 1;
+  const SIDS = [1, 2, 4, 6, 8].includes(+o.sids) ? +o.sids : 1;
   const NVP = o.twoVoices ? 2 : SIDS * 3; // voices the arranger may use
   const NV = SIDS * 3;
   const NCH = mod.channels || 4;

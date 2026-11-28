@@ -14,7 +14,7 @@ import { analyzeTempo } from './audio/tempo.js';
 import { resample, toMono, midiHz } from './audio/dsp.js';
 import { buildSong, PARTS, SMP_RATE } from './audio/transcribe.js';
 
-export const SID_CHOICES = [2, 4, 6, 8, 12, 16];
+export const SID_CHOICES = [1, 2, 4, 6, 8];
 const PITCHED = ['bass', 'vocals', 'guitar', 'piano', 'other'];
 // Basic Pitch settings per stem (bass and vocals are cleaner: a little more sensitive)
 const NOTE_OPTS = {
@@ -132,61 +132,29 @@ export function analyzeMusic(ctx, opts = {}) {
 function usagePeriods(usage, idx) { const u = usage[idx]; return u ? u.periods : []; }
 
 // ---------------------------------------------------------------------------- step 4: SID
-function subSong(song, from, to) {
-  const s = Object.create(Object.getPrototypeOf(song));
-  Object.assign(s, song);
-  s.orders = song.orders.slice(from, to);
-  s.restarts = song.restarts ? song.restarts.slice(from, to) : undefined;
-  s.nch = to - from;
-  return s;
-}
-
 export function convertMusic(ctx, analysis, opts = {}) {
   const year = new Date().getFullYear();
   const sids = SID_CHOICES.includes(+opts.sids) ? +opts.sids : 2;
-  let res, limit = 0, parts = [];
-  const meta = (suffix = '') => ({
-    model: opts.model || '6581', load: 0x1000, name: (opts.title || ctx.mod.title || 'music2sid') + suffix,
-    author: opts.author || 'music2sid', released: opts.released || `${year} music2sid`,
-  });
+  let res, sid, limit = 0;
   for (let attempt = 0; attempt < 12; attempt++) {
     res = convertSong(ctx.mod, ctx.replay, analysis, { ...opts, sids, ...(limit ? { limitRows: limit } : {}) });
     try {
-      parts = [];
-      if (sids <= 15) {
-        const b = buildSID(res.song, { initTempo: res.initTempo, gate: res.gate, ...meta() });
-        parts.push({ psid: b.psid, size: b.size, sids, from: 0, to: res.song.orders.length });
-      } else {
-        // PSID v5 describes at most 15 SIDs: 16 SIDs are saved as two synchronous 8-SID tunes (A + B)
-        const half = res.song.orders.length / 2;
-        for (const [k, a, b] of [['A', 0, half], ['B', half, res.song.orders.length]]) {
-          const bs = buildSID(subSong(res.song, a, b), { initTempo: res.initTempo, gate: res.gate, ...meta(' ' + k) });
-          parts.push({ psid: bs.psid, size: bs.size, sids: 8, from: a, to: b, suffix: k });
-        }
-      }
+      sid = buildSID(res.song, {
+        initTempo: res.initTempo, gate: res.gate, model: opts.model || '6581', load: 0x1000,
+        name: opts.title || ctx.mod.title || 'music2sid', author: opts.author || 'music2sid', released: opts.released || `${year} music2sid`,
+      });
       break;
     } catch (e) {
+      // the C64 memory ($1000-$CFFF) is full: shorten the song step by step
       if (!/too large/.test(e.message)) throw e;
       limit = Math.floor((limit || res.rowsTotal) * 0.85);
       if (attempt === 11) throw e;
     }
   }
   if (limit) res.truncated = true;
-  // tracker files: GoatTracker .sng (2 SIDs: Stereo), C64 GrooveGoat .ggt (4/8 SIDs; 6 as 8; 12 = 8 + 4; 16 = 8 + 8)
-  const songs = [];
-  const nv = res.song.orders.length;
-  if (sids === 2) songs.push({ ext: 'sng', data: res.song.toSNG() });
-  else if (sids <= 8) songs.push({ ext: 'ggt', data: res.song.toGGT(sids, { model: opts.model }) });
-  else {
-    songs.push({ ext: 'ggt', suffix: 'A', data: subSong(res.song, 0, 24).toGGT(8, { model: opts.model }) });
-    songs.push({ ext: 'ggt', suffix: 'B', data: subSong(res.song, 24, nv).toGGT(nv - 24 <= 12 ? 4 : 8, { model: opts.model }) });
-  }
-  for (const s of songs) if (s.ext === 'sng') parseSNG(s.data, 6);
-  // preview: one tune with all SIDs (internal, SIDs from $D400 in $20 steps)
-  let preview = parts[0].psid, previewSids = null;
-  if (parts.length > 1) {
-    const b = buildSID(res.song, { initTempo: res.initTempo, gate: res.gate, ...meta() });
-    preview = b.psid; previewSids = Array.from({ length: sids }, (_, k) => 0xD400 + k * 0x20);
-  }
-  return { ...res, sids, sidParts: parts, sid: parts[0].psid, preview, previewSids, songs, sidInfo: { size: parts.reduce((s, p) => s + p.size, 0) } };
+  // 1 SID: GoatTracker 2 .sng, 2 SIDs: GoatTracker Stereo .sng, 4/6/8 SIDs: C64 GrooveGoat .ggt (6 as 8)
+  const ggt = sids > 2;
+  const data = ggt ? res.song.toGGT(sids, { model: opts.model }) : res.song.toSNG();
+  parseSNG(data, res.voices); // self-check, throws on a malformed file
+  return { ...res, sids, sid: sid.psid, songs: [{ ext: ggt ? 'ggt' : 'sng', data }], sidInfo: { size: sid.size, end: sid.end } };
 }
