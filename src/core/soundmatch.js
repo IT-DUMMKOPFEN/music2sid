@@ -12,6 +12,8 @@ import { SIDPlayer } from './sid.js';
 import { fft, hann } from './audio/dsp.js';
 
 export const MATCH_RATE = 22050;
+// typical decay of a drum (dB per 11.6 ms frame), used where the next hit covers the matched one
+const DECAY = { kick: -1.2, tom: -1, snare: -1.5, hihat: -2.5, cymbal: -0.5 };
 const NFFT = 1024, HOP = 256, BANDS = 40, FLOOR = -60;
 const ROW_SEC = 3 / 50.1245; // tempo 3
 
@@ -72,26 +74,39 @@ export function features(x, maxSec, band = null) {
   const n = Math.min(frames.length - on, Math.round(maxSec * MATCH_RATE / HOP));
   const out = frames.slice(on, on + n);
   let mx = -1e9; for (const fr of out) for (const v of fr) mx = Math.max(mx, v);
-  return out.map(fr => fr.map(v => Math.max(FLOOR, v - mx)));
+  const res = out.map(fr => fr.map(v => Math.max(FLOOR, v - mx)));
+  res.on = on;
+  return res;
 }
+// A.valid (frames): after it the target is covered by other sounds (the next drum hit): there only its
+// loudness counts, as an upper bound (other hits only add sound): louder is wrong, quieter likely right
 export function distance(A, B) {
   const n = Math.max(A.length, B.length); if (!n) return 99;
+  const nv = A.valid ?? n;
   let s = 0, c = 0;
-  for (let t = 0; t < n; t++) {
+  for (let t = 0; t < Math.min(n, nv); t++) {
     const a = A[t], b = B[t];
     for (let k = 0; k < BANDS; k++) {
       const va = a ? a[k] : FLOOR, vb = b ? b[k] : FLOOR;
       if (va <= FLOOR && vb <= FLOOR) continue;
       // early frames (attack) count more: the onset defines the character of a sound
       const w = t < 8 ? 2 : 1;
-      s += w * Math.abs(va - vb); c += w;
+      // drums: added sound (buzz, hiss) is worse than a partial the SID cannot make
+      s += w * (A.under && vb < va ? A.under * (va - vb) : Math.abs(va - vb)); c += w;
     }
   }
   if (!c) return 99;
   // loudness contour over the whole window (also where both are quiet): length of the decay,
   // ringing tails and held tones count even when they are far below the attack
   let e = 0;
-  for (let t = 0; t < n; t++) { const ea = A[t] ? Math.max(...A[t]) : FLOOR, eb = B[t] ? Math.max(...B[t]) : FLOOR; e += Math.abs(ea - eb); }
+  const eAt = (X, t) => X[t] ? Math.max(...X[t]) : FLOOR;
+  for (let t = 0; t < n; t++) {
+    const eb = eAt(B, t);
+    if (t < nv) { e += Math.abs(eAt(A, t) - eb); continue; }
+    // ... and at most what the hit would still have with the typical decay of its kind of drum
+    const ea = Math.min(eAt(A, t), Math.max(FLOOR, eAt(A, nv - 1) + (A.decay || -1) * (t - nv + 1)));
+    e += eb > ea ? eb - ea : 0.15 * (ea - eb);
+  }
   return s / c + 0.5 * e / n;
 }
 
@@ -185,7 +200,7 @@ function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0
 //           library: [{ id, preset, env }] } -> { preset, env, loss, libLoss, libId }
 export function matchInstrument(target, { model = '8580', budget = 320, seed = 1, onProgress = null } = {}) {
   const totalSec = Math.min(target.drum ? 0.6 : 1.4, Math.max(0.25, target.audio.length / MATCH_RATE));
-  if (target.endSec) {
+  if (target.endSec && !target.drum) {
     // only the matched note (and its release): later notes of the part are not part of the sound
     const a = Float32Array.from(target.audio), e = Math.round(target.endSec * MATCH_RATE), f = Math.round(0.03 * MATCH_RATE);
     for (let i = e; i < a.length; i++) a[i] = i < e + f ? a[i] * (1 - (i - e) / f) : 0;
@@ -193,6 +208,12 @@ export function matchInstrument(target, { model = '8580', budget = 320, seed = 1
   }
   const band = target.band || null;
   const T = features(target.audio, totalSec, band);
+  if (target.drum && target.endSec) {
+    // a drum hit is only clean until the next hit: compare the spectrum up to there, after it the loudness
+    // (a frame reaches NFFT samples ahead: the last NFFT/HOP frames before the next hit already hear it)
+    const nv = Math.max(2, Math.min(T.length, Math.round(target.endSec * MATCH_RATE / HOP) - T.on - (NFFT / HOP - 1)));
+    T.valid = nv; T.under = 0.6; T.decay = DECAY[target.cls] ?? -1.2;
+  }
   const opts = { note: target.note, gateSec: target.drum ? totalSec : Math.min(target.gateSec, totalSec), totalSec, model };
   const cost = (preset, env) => { try { return distance(T, features(renderNote(preset, env, opts), totalSec, band)); } catch { return 99; } };
   let libLoss = 99, libId = null;

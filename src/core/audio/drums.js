@@ -92,11 +92,14 @@ export function transcribeDrums(stereo, rate, { debug = false } = {}) {
     // a bass drum with a noise click (electronic kits) is not a snare: on a kick only a loud snare counts
     if (snare && kick && L > U && U < 0.7) snare = false;
     // tom: mids without noise and without a bass drum
-    const tom = !kick && !snare && M > 0.5 && flat < 0.15 && U < 0.4;
+    let tom = !kick && !snare && M > 0.5 && flat < 0.15 && U < 0.4;
     // hi-hat / cymbal: highs that are not just the top of a snare
-    const hat = H > 0.3 && (!snare || H > 1.4 * U);
+    let hat = H > 0.3 && (!snare || H > 1.4 * U);
+    // hand drums (conga, djembe, bongo): slap noise like a snare, but the sound sits low (dark centroid)
+    let kickOk = kick;
+    if ((snare || hat) && cen > 0 && cen < 650 && M > 0.25 && U > 0.2 && !(kick && L > 1.05 * M)) { tom = true; snare = false; hat = false; kickOk = false; }
     // a snare body leaks into the low band: on a snare hit only a clearly separate bass drum counts
-    if (kick && !(snare && !(L > 0.9 && L > U))) hits.push({ t, type: 'kick', level: Math.min(1, L), dec: decayOf(B.low, f), cen, flat });
+    if (kickOk && !(snare && !(L > 0.9 && L > U))) hits.push({ t, type: 'kick', level: Math.min(1, L), dec: decayOf(B.low, f), cen, flat });
     if (snare) hits.push({ t, type: 'snare', level: Math.min(1, U), dec: decayOf(B.um, f), cen, flat });
     if (tom) hits.push({ t, type: 'tom', level: Math.min(1, M), dec: decayOf(B.mid, f), cen, flat });
     if (hat) {
