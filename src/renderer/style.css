@@ -107,7 +107,7 @@ h3.sub { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; colo
 /* music2sid */
 .btn.mini { padding: 2px 8px; font-size: 12px; border-radius: 7px; margin-left: 4px; text-transform: none; letter-spacing: 0; }
 .tempoRow input { width: 78px; background: var(--card2); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; }
-.stems { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.stems { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .stem { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card2); color: var(--text); }
 .stem .nm { flex: 1; }
 .stem .lv { width: 60px; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }

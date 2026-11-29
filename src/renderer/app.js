@@ -244,11 +244,11 @@ async function analyseBuffer(buf) {
     busy(true, 'build', 0.5);
     const sameSong = S.origBuf === buf;
     S.ai = ai; S.origBuf = buf; S.stemBufs = {}; S.stemSolo = null;
-    if (!sameSong) { S.use = { stems: null, drums: null }; S.roleAssign = {}; }
+    if (!sameSong) { S.use = { stems: null, drums: null }; S.roleAssign = {}; S.wavSel = {}; }
     stopKi(); KI.cache = {};
     S.seed = 1; S.variant = 1; S.assign = {}; S.manual = new Set(); S.frame = 0; S.origOffset = 0; S.loaded = 'none';
     S.bpm = Math.round(ai.grid.bpm * 100) / 100;
-    $('#optBpm').value = S.bpm; ['#optBpm', '#btnHalf', '#btnDouble', '#btnSaveStems', '#btnReanalyze'].forEach(s => { $(s).disabled = false; });
+    $('#optBpm').value = S.bpm; ['#optBpm', '#btnHalf', '#btnDouble', '#btnReanalyze'].forEach(s => { $(s).disabled = false; });
     rebuild();
     $('#drop').classList.add('hidden2');
     ['#btnReconvert', '#btnSave', '#btnPlay', '#btnStop', '#seek'].forEach(s => { $(s).disabled = false; });
@@ -463,13 +463,29 @@ async function save() {
     $('#revealLink').onclick = (e) => { e.preventDefault(); api.reveal(r.files[0]); };
   }
 }
-async function saveStems() {
-  if (!S.ai) return;
-  const files = STEMS.filter(s => S.ai.stems[s]).map(s => ({ name: s, data: wavBytes([S.ai.stems[s]], S.ai.rate) }))
-    .concat(Object.entries(S.ai.drumStems || {}).map(([k, v]) => ({ name: 'drums_' + k, data: wavBytes([v], S.ai.rate) })));
+// WAV export of the separated parts (44.1 kHz stereo, written by the AI process)
+async function saveStems(names) {
+  if (!S.ai || !names.length) { if (S.ai) setStatus(t('wavNone')); return; }
   const dir = S.file && S.file.path ? S.file.path.replace(/[\\/][^\\/]*$/, '') : S.savedDir;
-  const r = await api.saveStems({ baseName: baseName(), files, defaultDir: dir });
-  if (r) setStatus(t('saved'));
+  try {
+    const r = await api.saveStems({ baseName: baseName(), names, defaultDir: dir });
+    if (r) {
+      setStatus(t('saved'));
+      $('#warnings').innerHTML = `${t('savedTo')}<br>${r.files.map(esc).join('<br>')}<br><a href="#" id="revealLink">${t('reveal')}</a>`;
+      $('#revealLink').onclick = (e) => { e.preventDefault(); api.reveal(r.files[0]); };
+    }
+  } catch (e) { setStatus(t('errLoad') + ': ' + e.message); }
+}
+const wavNames = () => [...document.querySelectorAll('[data-wav]')].filter(c => c.checked).map(c => c.dataset.wav);
+function renderWavBtn() {
+  const n = wavNames().length, b = $('#btnSaveStems');
+  b.textContent = t('saveSel', n); b.disabled = !S.ai || !n;
+  $('#btnSaveDrums').disabled = !S.ai;
+}
+function saveAllDrums() {
+  const ds = Object.keys((S.ai && S.ai.drumStems) || {});
+  if (!ds.length) { setStatus(t('drumsNeedModel')); showModels(); return; }
+  saveStems(ds.map(k => 'd:' + k));
 }
 
 // ------------------------------------------------------------------ rendering
@@ -524,15 +540,19 @@ function renderStems() {
   const lv = S.ctx ? S.ctx.levels : {};
   box.classList.remove('muted');
   const cb = (kind, key, on) => `<label class="use" title="${esc(t('useTip'))}"><input type="checkbox" data-use="${kind}:${key}" ${on ? 'checked' : ''}>SID</label>`;
+  S.wavSel ||= {};
+  const wv = (name) => `<label class="use" title="${esc(t('wavTip'))}"><input type="checkbox" data-wav="${name}" ${S.wavSel[name] !== false ? 'checked' : ''}>WAV</label>`;
   box.innerHTML = STEMS.filter(s => S.ai.stems[s]).map(s => {
     const db = lv[s] ?? -60, w = Math.max(0, Math.min(100, (db + 40) * 2.5));
     return `<div class="stem ${db < -32 ? 'off' : ''} ${stemOn(s) ? '' : 'unused'}" title="${db.toFixed(1)} dB"><button class="pbtn ${S.stemSolo === s && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="${s}">▶</button>` +
-      `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL[s]}"></i><span class="nm">${esc(T[S.lang].stemNames[s])}</span><span class="lv"><b style="width:${w}%"></b></span>${cb('stem', s, stemOn(s))}</div>`;
+      `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL[s]}"></i><span class="nm">${esc(T[S.lang].stemNames[s])}</span><span class="lv"><b style="width:${w}%"></b></span>${cb('stem', s, stemOn(s))}${wv(s)}</div>`;
   }).join('');
   const ds = S.ai.drumStems || {};
   box.innerHTML += Object.keys(ds).map(k => `<div class="stem sub ${stemOn('drums') && drumOn(k) ? '' : 'unused'}"><button class="pbtn ${S.stemSolo === 'd:' + k && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="d:${k}">▶</button>` +
-    `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL.drums};opacity:.6"></i><span class="nm">${esc(T[S.lang].stemNames.drums)} · ${esc(T[S.lang].drumStemNames[k] || k)}</span>${cb('drum', k, stemOn('drums') && drumOn(k))}</div>`).join('');
+    `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL.drums};opacity:.6"></i><span class="nm">${esc(T[S.lang].stemNames.drums)} · ${esc(T[S.lang].drumStemNames[k] || k)}</span>${cb('drum', k, stemOn('drums') && drumOn(k))}${wv('d:' + k)}</div>`).join('');
   box.innerHTML += `<div class="small muted useHint">${esc(t('useHint'))}</div>`;
+  box.querySelectorAll('[data-wav]').forEach(c => { c.onchange = () => { S.wavSel[c.dataset.wav] = c.checked; renderWavBtn(); }; });
+  renderWavBtn();
   box.querySelectorAll('[data-use]').forEach(c => { c.onchange = () => { const [kind, key] = c.dataset.use.split(':'); setUse(kind, key, c.checked); }; });
   box.querySelectorAll('[data-stem]').forEach(b => { b.onclick = async () => {
     const s = b.dataset.stem;
@@ -733,7 +753,8 @@ async function init() {
   refreshModels();
   $('#btnReconvert').onclick = reconvert;
   $('#btnSave').onclick = save;
-  $('#btnSaveStems').onclick = saveStems;
+  $('#btnSaveStems').onclick = () => saveStems(wavNames());
+  $('#btnSaveDrums').onclick = saveAllDrums;
   $('#btnCancel').onclick = async () => { await api.cancel(); busy(false); setStatus(''); };
   $('#btnLang').onclick = () => { S.lang = S.lang === 'de' ? 'en' : 'de'; LS.set('lang', S.lang); applyLang(); };
   $('#btnTheme').onclick = () => { S.theme = S.theme === 'light' ? 'dark' : 'light'; LS.set('theme', S.theme); applyTheme(); };

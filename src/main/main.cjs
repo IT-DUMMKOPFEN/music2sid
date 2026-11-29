@@ -93,12 +93,17 @@ ipcMain.handle('save-output', async (_e, { baseName, files, defaultDir }) => {
   for (const f of files) { const p = base + (f.suffix || '') + '.' + f.ext; fs.writeFileSync(p, Buffer.from(f.data)); out.push(p); }
   return { files: out };
 });
-ipcMain.handle('save-stems', async (_e, { baseName, files, defaultDir }) => {
-  const r = await dialog.showOpenDialog(win, { title: baseName, defaultPath: defaultDir || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+// separated parts as WAV (44.1 kHz stereo from the AI process): names like 'bass' or 'd:kick'
+ipcMain.handle('save-stems', async (_e, { baseName, names, defaultDir }) => {
+  if (!worker) throw new Error('KI-Prozess läuft nicht / AI process not running');
+  const r = process.env.M2S_SAVE_DIR ? { filePaths: [process.env.M2S_SAVE_DIR] } // self-test without dialog
+    : await dialog.showOpenDialog(win, { title: baseName, defaultPath: defaultDir || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths.length) return null;
-  const out = [];
-  for (const f of files) { const p = path.join(r.filePaths[0], `${baseName}_${f.name}.wav`); fs.writeFileSync(p, Buffer.from(f.data)); out.push(p); }
-  return { files: out };
+  const id = ++jobId;
+  return new Promise((resolve, reject) => {
+    jobs.set(id, { resolve, reject });
+    worker.send({ type: 'export', id, names, dir: r.filePaths[0], base: baseName });
+  });
 });
 
 // ---------------------------------------------------------------- AI worker (Demucs + Basic Pitch)

@@ -4,7 +4,7 @@ export const T = {
     kiOpt: 'KI-Instrumente erzeugen (Sound-Matching)', kiTip: 'Die Instrumenten-KI baut für jede Spur ein eigenes SID-Instrument: Sie spielt Kandidaten im SID-Emulator (6581 oder 8580, wie eingestellt), vergleicht sie mit einem echten Ton der Spur und verbessert sie Schritt für Schritt. Die Prozentzahl sagt, um wie viel näher das KI-Instrument dem Original kommt als das beste Bibliotheks-Instrument.',
     kiCloser: (n) => `KI · ${n} % näher`,
     kiRunning: (a, b) => `– KI baut Instrumente … ${a}/${b}`, kiGroup: '★ KI-Instrument (für diese Spur gebaut)',
-    useTip: 'Diese Spur ins SID übernehmen', useHint: 'Häkchen „SID“: nur die angehakten Spuren werden konvertiert, z. B. nur Bass und Drums. Mit einem Drum-Modell lassen sich auch einzelne Trommeln wählen.', useNone: 'Mindestens eine Spur muss ins SID.',
+    useTip: 'Diese Spur ins SID übernehmen', useHint: 'Häkchen „SID“: nur diese Spuren werden konvertiert, z. B. nur Bass und Drums. Häkchen „WAV“: diese Spuren speichert „Auswahl als WAV“ einzeln (44,1 kHz Stereo). Mit einem Drum-Modell geht beides auch für einzelne Trommeln.', useNone: 'Mindestens eine Spur muss ins SID.',
     aiModels: 'KI-Modelle', aiSep: 'Trennung', aiVocals: 'Gesang', aiDrums: 'Schlagzeug', reanalyze: 'Neu analysieren', manageModels: 'Modelle …',
     optVocalsStd: 'aus der Trennung', optDsp: 'ohne KI (Frequenzbänder)', slow: 'langsam', dlSize: (mb) => `⇩ ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB'}`,
     download: 'Herunterladen', remove: 'Löschen', installed: 'installiert', builtin: 'eingebaut', cancelDl: 'Abbrechen',
@@ -34,7 +34,7 @@ export const T = {
     variant: (n) => `Variante ${n}`, merged: 'kombiniert', theme: 'Hell/Dunkel', lang: 'Sprache',
     tabArr: 'Stimmen', tabRoll: 'Noten', tabLib: 'Instrumenten-Bibliothek', libHint: 'Klicke auf ▶ um ein Instrument anzuhören.',
     rollHint: 'Erkannte Noten aller Spuren (Farbe = Spur). Klick setzt die Abspielposition.',
-    stemsHead: 'Getrennte Spuren (KI)', stemsEmpty: 'Nach dem Öffnen zerlegt die KI das Stück in Drums, Bass, Gesang, Gitarre, Piano und Rest.', saveStems: 'Als WAV speichern',
+    stemsHead: 'Getrennte Spuren (KI)', stemsEmpty: 'Nach dem Öffnen zerlegt die KI das Stück in Drums, Bass, Gesang, Gitarre, Piano und Rest.', saveStems: 'Als WAV speichern', saveSel: (n) => `Auswahl als WAV (${n})`, saveDrums: 'Alle Drums als WAV', wavTip: 'Diese Spur beim WAV-Export mitspeichern (44,1 kHz Stereo)', wavNone: 'Keine Spur für den WAV-Export angehakt.', drumsNeedModel: 'Einzelne Drums gibt es nur mit einem Drum-Modell (DrumSep oder LarsNet): links unter „Schlagzeug“ wählen und neu analysieren.',
     stemNames: { drums: 'Drums', bass: 'Bass', vocals: 'Gesang', guitar: 'Gitarre', piano: 'Piano', other: 'Rest (Synth, Streicher …)' },
     trunc: 'Achtung: Das Stück passt nicht ganz in den C64-Speicher bzw. die 208 Patterns und wurde gekürzt. Mit weniger SIDs oder weniger Akkord-Stimmen passt mehr hinein.',
     ggtNote: (n) => n === 1 ? '1 SID: gespeichert als .sid (PSID v2) und .sng für GoatTracker 2.' : n === 2 ? '2 SIDs: gespeichert als .sid (PSID v3) und .sng für GoatTracker Stereo.'
@@ -54,7 +54,7 @@ export const T = {
     kiOpt: 'Create AI instruments (sound matching)', kiTip: 'The instrument AI builds an own SID instrument for every part: it plays candidates in the SID emulation (6581 or 8580, as set), compares them with a real note of the part and improves them step by step. The percentage says how much closer the AI instrument comes to the original than the best library instrument.',
     kiCloser: (n) => `AI · ${n} % closer`,
     kiRunning: (a, b) => `– AI is building instruments … ${a}/${b}`, kiGroup: '★ AI instrument (built for this part)',
-    useTip: 'Use this part in the SID', useHint: 'Tick “SID”: only the ticked parts are converted, e.g. just bass and drums. With a drum model you can also pick single drums.', useNone: 'At least one part has to go into the SID.',
+    useTip: 'Use this part in the SID', useHint: 'Tick “SID”: only these parts are converted, e.g. just bass and drums. Tick “WAV”: “Selection as WAV” saves these parts as single files (44.1 kHz stereo). With a drum model both work for single drums too.', useNone: 'At least one part has to go into the SID.',
     aiModels: 'AI models', aiSep: 'Separation', aiVocals: 'Vocals', aiDrums: 'Drums', reanalyze: 'Analyse again', manageModels: 'Models …',
     optVocalsStd: 'from the separation', optDsp: 'without AI (frequency bands)', slow: 'slow', dlSize: (mb) => `⇩ ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB'}`,
     download: 'Download', remove: 'Delete', installed: 'installed', builtin: 'built in', cancelDl: 'Cancel',
@@ -84,7 +84,7 @@ export const T = {
     variant: (n) => `Variant ${n}`, merged: 'combined', theme: 'Light/Dark', lang: 'Language',
     tabArr: 'Voices', tabRoll: 'Notes', tabLib: 'Instrument library', libHint: 'Click ▶ to listen to an instrument.',
     rollHint: 'Detected notes of all parts (colour = part). Click to set the play position.',
-    stemsHead: 'Separated parts (AI)', stemsEmpty: 'After opening, the AI splits the piece into drums, bass, vocals, guitar, piano and the rest.', saveStems: 'Save as WAV',
+    stemsHead: 'Separated parts (AI)', stemsEmpty: 'After opening, the AI splits the piece into drums, bass, vocals, guitar, piano and the rest.', saveStems: 'Save as WAV', saveSel: (n) => `Selection as WAV (${n})`, saveDrums: 'All drums as WAV', wavTip: 'Include this part in the WAV export (44.1 kHz stereo)', wavNone: 'No part ticked for the WAV export.', drumsNeedModel: 'Single drums need a drum model (DrumSep or LarsNet): choose it on the left under “Drums” and analyse again.',
     stemNames: { drums: 'Drums', bass: 'Bass', vocals: 'Vocals', guitar: 'Guitar', piano: 'Piano', other: 'Other (synth, strings …)' },
     trunc: 'Note: the piece does not fully fit into the C64 memory or the 208 patterns and has been shortened. With fewer SIDs or fewer chord voices more of it fits.',
     ggtNote: (n) => n === 1 ? '1 SID: saved as .sid (PSID v2) and .sng for GoatTracker 2.' : n === 2 ? '2 SIDs: saved as .sid (PSID v3) and .sng for GoatTracker Stereo.'
@@ -123,7 +123,7 @@ export const HELP = {
 <li><b>1, 2, 4, 6 oder 8 SIDs</b> (3 bis 24 Stimmen). Bei wenigen Stimmen entscheidet der Arranger, was wichtig ist: Gesang bzw. Melodie, Bass, Bassdrum und Snare zuerst, dann Begleitung. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.</li>
 <li><b>Vorhören</b> mit eingebautem 6502- und SID-Emulator (6581/8580), A/B-Vergleich mit dem Original, Stimmen stumm/solo, Lautstärke (Standard 80 %).</li>
 <li><b>KI-Instrumente:</b> Für jede Spur baut die Instrumenten-KI im Hintergrund ein eigenes SID-Instrument (Wellenformen, Pulsbreite, Hüllkurve, Filter; bei Drums Rauschen, Körper und Tonhöhen-Abfall). Sie probiert Hunderte Varianten im SID-Emulator des eingestellten Chips (6581/8580) und vergleicht sie mit einem echten Ton der Spur. Ist das Ergebnis deutlich näher am Original als die Bibliothek, wird es automatisch verwendet (Markierung „KI“ in der Tabelle).</li>
-<li><b>Spuren auswählen:</b> Bei den getrennten Spuren entscheidet das Häkchen „SID“, was konvertiert wird, z. B. nur Bass und Drums. Mit DrumSep oder LarsNet auch einzelne Trommeln.</li>
+<li><b>Spuren auswählen:</b> Bei den getrennten Spuren entscheidet das Häkchen „SID“, was konvertiert wird, z. B. nur Bass und Drums. Mit DrumSep oder LarsNet auch einzelne Trommeln. Das Häkchen „WAV“ legt fest, welche Spuren „Auswahl als WAV“ speichert (44,1 kHz Stereo, eine Datei pro Spur); „Alle Drums als WAV“ speichert jede Trommel einzeln.</li>
 <li><b>KI-Modelle:</b> Links wählst du, welche KI trennt (Demucs 6s, Demucs ft oder BS-RoFormer), ob ein Spezialmodell den Gesang freistellt (Mel-Band RoFormer) und wie das Schlagzeug zerlegt wird (DrumSep, LarsNet oder ohne KI). Zusatzmodelle werden beim ersten Gebrauch geladen. Mit „Neu analysieren“ vergleichst du die Ergebnisse.</li>
 <li><b>Speichern:</b> .sid (eigener GoatTracker-kompatibler Player ab $1000) und je nach SID-Anzahl .sng für GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) oder .ggt für C64 GrooveGoat (4–8 SIDs, 6 SIDs als 8-SID-Song).</li>
 </ol>
@@ -144,7 +144,7 @@ export const HELP = {
 <li><b>1, 2, 4, 6 or 8 SIDs</b> (3 to 24 voices). With few voices the arranger decides what matters: vocal or melody, bass, kick and snare first, then the backing. Drums are combined with bass or melody on one voice.</li>
 <li><b>Preview</b> with the built-in 6502 and SID emulator (6581/8580), A/B against the original, mute/solo voices, volume (default 80 %).</li>
 <li><b>AI instruments:</b> for every part the instrument AI builds its own SID instrument in the background (waveforms, pulse width, envelope, filter; for drums noise, body and pitch drop). It tries hundreds of variants in the SID emulation of the chosen chip (6581/8580) and compares them with a real note of the part. If the result is clearly closer to the original than the library, it is used automatically (“AI” tag in the table).</li>
-<li><b>Choosing parts:</b> in the separated parts the “SID” tick decides what is converted, e.g. only bass and drums. With DrumSep or LarsNet also single drums.</li>
+<li><b>Choosing parts:</b> in the separated parts the “SID” tick decides what is converted, e.g. only bass and drums. With DrumSep or LarsNet also single drums. The “WAV” tick decides which parts “Selection as WAV” saves (44.1 kHz stereo, one file per part); “All drums as WAV” saves every drum separately.</li>
 <li><b>AI models:</b> on the left you choose which AI separates (Demucs 6s, Demucs ft or BS-RoFormer), whether a special model isolates the vocals (Mel-Band RoFormer) and how the drums are split (DrumSep, LarsNet or without AI). Additional models are downloaded on first use. Use “Analyse again” to compare the results.</li>
 <li><b>Save:</b> .sid (own GoatTracker-compatible player at $1000) and, depending on the SID count, .sng for GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) or .ggt for C64 GrooveGoat (4–8 SIDs, 6 SIDs as an 8-SID song).</li>
 </ol>

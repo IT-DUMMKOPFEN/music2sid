@@ -39,7 +39,7 @@ App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deuts
   - „Akkord-Stimmen je Instrument“ steuert, wie viel Begleitung übernommen wird (Auto: mehr bei mehr SIDs).
 - **Vorhören** mit eingebautem 6502- und SID-Emulator (6581/8580): A/B-Vergleich mit dem Original (zeitlich synchron), Stimmen stumm/solo, Oszilloskop, Notenansicht, **Lautstärkeregler (Standard 80 %)**.
 - **KI-Instrumente (Sound-Matching)**: Für jede Spur baut eine Instrumenten-KI im Hintergrund ein eigenes SID-Instrument: Wellenform-Abfolge, Pulsbreite und Modulation, ADSR, Filter und Filterfahrt, bei Drums Rauschen, Körper und Tonhöhen-Abfall. Sie spielt Hunderte Kandidaten im SID-Emulator des gewählten Chips (8580 oder 6581) und vergleicht sie mit einem echten Ton der Spur (Log-Mel-Spektrogramm über die Zeit). Ist das Ergebnis deutlich näher als das beste Bibliotheks-Instrument, wird es verwendet. Code: `src/core/soundmatch.js`, `src/core/kiinstr.js`, läuft in Web Workern.
-- **Spuren auswählen**: Bei den getrennten Spuren entscheidet ein Häkchen „SID“, was konvertiert wird, z. B. nur Bass und Drums. Mit DrumSep oder LarsNet lassen sich auch einzelne Trommeln wählen. Die frei werdenden Stimmen bekommen die übrigen Spuren.
+- **Spuren auswählen**: Bei den getrennten Spuren entscheidet ein Häkchen „SID“, was konvertiert wird, z. B. nur Bass und Drums. Mit DrumSep oder LarsNet lassen sich auch einzelne Trommeln wählen. Die frei werdenden Stimmen bekommen die übrigen Spuren. Mit dem Häkchen „WAV“ speichert „Auswahl als WAV“ die gewählten Spuren einzeln (44,1 kHz Stereo), „Alle Drums als WAV“ jede Trommel als eigene Datei (mit DrumSep oder LarsNet).
 - **Speichern**:
 
   | SIDs | Dateien |
