@@ -183,7 +183,8 @@ export function parsePSID(bytes) {
     }
     sid2 = sids[1] || 0;
   }
-  return { load, init, play, songs, start, data, sid2, sids, name: s(0x16), author: s(0x36), released: s(0x56) };
+  const speed = ((b[0x12] << 24) | (b[0x13] << 16) | (b[0x14] << 8) | b[0x15]) >>> 0;
+  return { load, init, play, songs, start, data, sid2, sids, speed, name: s(0x16), author: s(0x36), released: s(0x56) };
 }
 
 export class SIDPlayer {
@@ -220,6 +221,10 @@ export class SIDPlayer {
     this.setMute(this.muteMask);
     this.mem.set(t.data, t.load);
     this.cpu.call(t.init, this.song);
+    // speed bit of the song: play rate from the CIA timer the init routine set (multispeed tunes)
+    const cia = this.mem[0xDC04] | (this.mem[0xDC05] << 8);
+    const useCia = t.speed && ((t.speed >>> Math.min(31, this.song)) & 1) && cia > 0;
+    this.spf = this.sampleRate / (useCia ? 985248 / cia : 50.1245);
     this.frame = 0; this.acc = 0;
   }
   seek(frame) {

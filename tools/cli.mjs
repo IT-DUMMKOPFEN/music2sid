@@ -9,6 +9,9 @@ import { analyzeAudio, buildModule, analyzeMusic, convertMusic } from '../src/co
 import { setModel } from '../src/core/classifier.js';
 import { SIDPlayer } from '../src/core/sid.js';
 import { PARTS } from '../src/core/audio/transcribe.js';
+import { kiTargets, applyKi } from '../src/core/kiinstr.js';
+import { matchInstrument } from '../src/core/soundmatch.js';
+import { resample, toMono } from '../src/core/audio/dsp.js';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i >= 0 ? args[i + 1] : d; };
@@ -26,18 +29,34 @@ const aiOpts = { separate: opt('sep', 'htdemucs_6s'), vocals: opt('vocals', 'non
 let t = Date.now();
 const ai = await analyzeAudio(audio, load, ort.Tensor, { stems, ai: aiOpts, onProgress: (s, p, d) => { if (p === 0) process.stderr.write(s + (d ? '(' + d + ')' : '') + ' '); } });
 await load.release();
+const dump = opt('dump-stems', null);
+if (dump && !stems) { fs.mkdirSync(dump, { recursive: true }); for (const [k, v] of Object.entries(ai.stems)) await writeWav(path.join(dump, k + '.wav'), v); }
 console.error('\nAI', (Date.now() - t) / 1000, 's; bpm', ai.grid.bpm.toFixed(2));
 const ctx = buildModule(ai, { title: base });
 console.log('parts:', ctx.parts.map(p => `${p.role}(${p.channels}ch,${p.notes}n,${p.level.toFixed(0)}dB)`).join(' '));
 const an = analyzeMusic(ctx, {});
+const model = opt('model', '8580');
+if (args.includes('--ki')) {
+  // instrument AI (sound matching), like the app does in its workers
+  const R = 22050, mono = {}, dmono = {};
+  for (const [k, v] of Object.entries(ai.stems)) mono[k] = resample(toMono(v), ai.rate, R);
+  if (ai.drumStems) for (const [k, v] of Object.entries(ai.drumStems)) dmono[k] = resample(toMono(v), ai.rate, R);
+  const res = [];
+  for (const tg of kiTargets(ctx, an, { rate: R, stems: mono, drumStems: ai.drumStems ? dmono : null })) {
+    const r = matchInstrument(tg, { model, budget: +opt('budget', 320) });
+    res.push({ ...r, role: tg.role, index: tg.index, model });
+    console.log('  KI', tg.role.padEnd(14), 'lib', r.libId, r.libLoss.toFixed(2), '-> KI', r.loss.toFixed(2));
+  }
+  applyKi(an, res);
+}
 for (const a of an.samples) if (a.used) console.log('  ', PARTS[a.role]?.de, '->', a.cls, a.presetId, 'shift', a.noteShift, 'w', a.weight);
 t = Date.now();
-const res = convertMusic(ctx, an, { sids, title: base });
+const res = convertMusic(ctx, an, { sids, title: base, model });
 console.log('convert', Date.now() - t, 'ms; sid bytes', res.sidInfo.size, 'truncated', !!res.truncated, 'voices', res.voices);
 fs.writeFileSync(path.join(out, `${base}_${sids}sid.sid`), res.sid);
 for (const s of res.songs) fs.writeFileSync(path.join(out, `${base}_${sids}sid.${s.ext}`), s.data);
 if (seconds) {
-  const pl = new SIDPlayer(44100, '6581'); pl.load(res.sid);
+  const pl = new SIDPlayer(44100, model); pl.load(res.sid);
   const buf = new Float32Array(Math.round(44100 * seconds)); const t2 = Date.now(); pl.generate(buf);
   console.log('render', (Date.now() - t2) / 1000, 's for', seconds, 's');
   await writeWav(path.join(out, `${base}_${sids}sid.wav`), [buf]);
