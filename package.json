@@ -1,7 +1,7 @@
 {
   "name": "music2sid",
   "productName": "music2sid",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Converts music (MP3, FLAC, WAV) into C64 SID music with AI stem separation and note detection (2-16 SIDs)",
   "author": {
     "name": "IT-DUMMKOPFEN",
