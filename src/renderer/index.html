@@ -46,7 +46,7 @@
         <select id="optSids"><option value="1">1 SID · 3</option><option value="2">2 SIDs · 6</option><option value="4">4 SIDs · 12</option><option value="6">6 SIDs · 18</option><option value="8">8 SIDs · 24</option></select></label>
       <p class="small muted" data-t="sidHint" style="margin:0 0 6px"></p>
       <label class="row"><span data-t="model"></span>
-        <select id="optModel"><option value="6581">MOS 6581</option><option value="8580">MOS 8580</option></select></label>
+        <select id="optModel"><option value="8580" selected>MOS 8580</option><option value="6581">MOS 6581</option></select></label>
       <label class="row" data-tt="polyTip"><span data-t="poly"></span>
         <select id="optPoly"><option value="0" data-t="auto"></option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="6">6</option></select></label>
       <label class="row col"><span data-t="creativity"></span>
@@ -54,6 +54,7 @@
       <label class="check"><input id="optFitEnv" type="checkbox" checked> <span data-t="fitEnv"></span></label>
       <label class="check"><input id="optFilter" type="checkbox" checked> <span data-t="useFilter"></span></label>
       <h3 class="sub" data-t="soundHead"></h3>
+      <label class="check" data-tt="kiTip"><input id="optKi" type="checkbox" checked> <span data-t="kiOpt"></span></label>
       <label class="check" data-tt="soundMatchTip"><input id="optSoundMatch" type="checkbox" checked> <span data-t="soundMatch"></span></label>
       <label class="check" data-tt="cleanGuitarTip"><input id="optCleanGuitar" type="checkbox" checked> <span data-t="cleanGuitar"></span></label>
       <label class="check"><input id="optNoDrums" type="checkbox"> <span data-t="noDrums"></span></label>
@@ -110,7 +111,7 @@
     </div>
 
     <div class="card">
-      <h3 data-t="instruments"></h3>
+      <h3><span data-t="instruments"></span> <span id="kiStatus" class="small muted"></span></h3>
       <table class="smp">
         <thead><tr><th data-t="colNr"></th><th data-t="colPart"></th><th data-t="colKi"></th><th data-t="colInstr"></th><th data-t="colOrig"></th><th data-t="colSid"></th><th data-t="colHits"></th></tr></thead>
         <tbody id="smpBody"></tbody>

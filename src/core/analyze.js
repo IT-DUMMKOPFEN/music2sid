@@ -37,6 +37,7 @@ export function rankPresets(cls, d) {
 
 // fitted ADSR from the sample's envelope
 export function fitADSR(preset, info, s, cls) {
+  if (preset.ki) return { ad: preset.ad, sr: preset.sr }; // made for this sound by the instrument AI
   if (preset.cat === 'drums' || preset.drum || preset.cat === 'fx' || preset.cat === 'auto' || preset.id === 'mute') return { ad: preset.ad, sr: preset.sr };
   const longOne = !s.looped && s.data.length / info.rate;
   if ((cls === 'strings' || cls === 'pad' || cls === 'choir' || preset.cat === 'strings' || preset.cat === 'pad') && (s.looped || longOne > 0.6)) {

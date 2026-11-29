@@ -96,5 +96,14 @@ for (const sids of SID_CHOICES) {
   const r = convertMusic(c2, analyzeMusic(c2, {}), { sids: 1 });
   ok(roles === 'bass,kick' && r.sid.length > 0, `part selection bass + kick -> ${roles}`);
 }
+// instrument AI: a note of a known SID instrument must be found again (much closer than a wrong preset)
+{
+  const { matchInstrument, renderNote, toInstrument } = await import('../../src/core/soundmatch.js');
+  const truth = toInstrument({ w: 2, atk: 0, A: 0, D: 9, S: 4, Rl: 8, pw: 4, pws: 0, ft: 1, res: 8, cut: 12, cs: 0, oct: 0 }, false);
+  const audio = renderNote(truth.preset, truth.env, { note: 36, gateSec: 0.4, totalSec: 0.8, model: '8580' });
+  const wrong = toInstrument({ w: 0, atk: 0, A: 9, D: 9, S: 15, Rl: 9, pw: 8, pws: 0, ft: 0, res: 0, cut: 16, cs: 0, oct: 0 }, false);
+  const r = matchInstrument({ audio, note: 36, gateSec: 0.4, cls: 'bass', info: {}, library: [{ id: 'wrong', ...wrong }] }, { model: '8580', budget: 120 });
+  ok(r.loss < r.libLoss * 0.5, `instrument AI finds a SID sound again (distance ${r.loss.toFixed(2)} vs wrong preset ${r.libLoss.toFixed(2)})`);
+}
 console.log(fails ? `${fails} test(s) failed` : 'all tests passed');
 process.exit(fails ? 1 : 0);

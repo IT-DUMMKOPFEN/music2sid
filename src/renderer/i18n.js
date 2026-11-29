@@ -1,6 +1,9 @@
 // music2sid – UI texts (Deutsch / English)
 export const T = {
   de: {
+    kiOpt: 'KI-Instrumente erzeugen (Sound-Matching)', kiTip: 'Die Instrumenten-KI baut für jede Spur ein eigenes SID-Instrument: Sie spielt Kandidaten im SID-Emulator (6581 oder 8580, wie eingestellt), vergleicht sie mit einem echten Ton der Spur und verbessert sie Schritt für Schritt. Die Prozentzahl sagt, um wie viel näher das KI-Instrument dem Original kommt als das beste Bibliotheks-Instrument.',
+    kiCloser: (n) => `KI · ${n} % näher`,
+    kiRunning: (a, b) => `– KI baut Instrumente … ${a}/${b}`, kiGroup: '★ KI-Instrument (für diese Spur gebaut)',
     useTip: 'Diese Spur ins SID übernehmen', useHint: 'Häkchen „SID“: nur die angehakten Spuren werden konvertiert, z. B. nur Bass und Drums. Mit einem Drum-Modell lassen sich auch einzelne Trommeln wählen.', useNone: 'Mindestens eine Spur muss ins SID.',
     aiModels: 'KI-Modelle', aiSep: 'Trennung', aiVocals: 'Gesang', aiDrums: 'Schlagzeug', reanalyze: 'Neu analysieren', manageModels: 'Modelle …',
     optVocalsStd: 'aus der Trennung', optDsp: 'ohne KI (Frequenzbänder)', slow: 'langsam', dlSize: (mb) => `⇩ ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB'}`,
@@ -48,6 +51,9 @@ export const T = {
     },
   },
   en: {
+    kiOpt: 'Create AI instruments (sound matching)', kiTip: 'The instrument AI builds an own SID instrument for every part: it plays candidates in the SID emulation (6581 or 8580, as set), compares them with a real note of the part and improves them step by step. The percentage says how much closer the AI instrument comes to the original than the best library instrument.',
+    kiCloser: (n) => `AI · ${n} % closer`,
+    kiRunning: (a, b) => `– AI is building instruments … ${a}/${b}`, kiGroup: '★ AI instrument (built for this part)',
     useTip: 'Use this part in the SID', useHint: 'Tick “SID”: only the ticked parts are converted, e.g. just bass and drums. With a drum model you can also pick single drums.', useNone: 'At least one part has to go into the SID.',
     aiModels: 'AI models', aiSep: 'Separation', aiVocals: 'Vocals', aiDrums: 'Drums', reanalyze: 'Analyse again', manageModels: 'Models …',
     optVocalsStd: 'from the separation', optDsp: 'without AI (frequency bands)', slow: 'slow', dlSize: (mb) => `⇩ ${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB'}`,
@@ -116,6 +122,7 @@ export const HELP = {
 <li><b>SID-Instrumente:</b> Für jede Spur schneidet music2sid einen typischen Ton aus und lässt ihn vom Klassifizierer aus mod2sid anhören. Der wählt ein SID-Instrument aus der Bibliothek (über 160 Instrumente) und passt die Hüllkurve an. In der Tabelle kannst du jedes Instrument tauschen und Original und SID vergleichen.</li>
 <li><b>1, 2, 4, 6 oder 8 SIDs</b> (3 bis 24 Stimmen). Bei wenigen Stimmen entscheidet der Arranger, was wichtig ist: Gesang bzw. Melodie, Bass, Bassdrum und Snare zuerst, dann Begleitung. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.</li>
 <li><b>Vorhören</b> mit eingebautem 6502- und SID-Emulator (6581/8580), A/B-Vergleich mit dem Original, Stimmen stumm/solo, Lautstärke (Standard 80 %).</li>
+<li><b>KI-Instrumente:</b> Für jede Spur baut die Instrumenten-KI im Hintergrund ein eigenes SID-Instrument (Wellenformen, Pulsbreite, Hüllkurve, Filter; bei Drums Rauschen, Körper und Tonhöhen-Abfall). Sie probiert Hunderte Varianten im SID-Emulator des eingestellten Chips (6581/8580) und vergleicht sie mit einem echten Ton der Spur. Ist das Ergebnis deutlich näher am Original als die Bibliothek, wird es automatisch verwendet (Markierung „KI“ in der Tabelle).</li>
 <li><b>Spuren auswählen:</b> Bei den getrennten Spuren entscheidet das Häkchen „SID“, was konvertiert wird, z. B. nur Bass und Drums. Mit DrumSep oder LarsNet auch einzelne Trommeln.</li>
 <li><b>KI-Modelle:</b> Links wählst du, welche KI trennt (Demucs 6s, Demucs ft oder BS-RoFormer), ob ein Spezialmodell den Gesang freistellt (Mel-Band RoFormer) und wie das Schlagzeug zerlegt wird (DrumSep, LarsNet oder ohne KI). Zusatzmodelle werden beim ersten Gebrauch geladen. Mit „Neu analysieren“ vergleichst du die Ergebnisse.</li>
 <li><b>Speichern:</b> .sid (eigener GoatTracker-kompatibler Player ab $1000) und je nach SID-Anzahl .sng für GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) oder .ggt für C64 GrooveGoat (4–8 SIDs, 6 SIDs als 8-SID-Song).</li>
@@ -136,6 +143,7 @@ export const HELP = {
 <li><b>SID instruments:</b> for every part music2sid cuts out a typical note and lets the mod2sid classifier listen to it. It picks a SID instrument from the library (more than 160) and fits the envelope. In the table you can swap every instrument and compare original and SID.</li>
 <li><b>1, 2, 4, 6 or 8 SIDs</b> (3 to 24 voices). With few voices the arranger decides what matters: vocal or melody, bass, kick and snare first, then the backing. Drums are combined with bass or melody on one voice.</li>
 <li><b>Preview</b> with the built-in 6502 and SID emulator (6581/8580), A/B against the original, mute/solo voices, volume (default 80 %).</li>
+<li><b>AI instruments:</b> for every part the instrument AI builds its own SID instrument in the background (waveforms, pulse width, envelope, filter; for drums noise, body and pitch drop). It tries hundreds of variants in the SID emulation of the chosen chip (6581/8580) and compares them with a real note of the part. If the result is clearly closer to the original than the library, it is used automatically (“AI” tag in the table).</li>
 <li><b>Choosing parts:</b> in the separated parts the “SID” tick decides what is converted, e.g. only bass and drums. With DrumSep or LarsNet also single drums.</li>
 <li><b>AI models:</b> on the left you choose which AI separates (Demucs 6s, Demucs ft or BS-RoFormer), whether a special model isolates the vocals (Mel-Band RoFormer) and how the drums are split (DrumSep, LarsNet or without AI). Additional models are downloaded on first use. Use “Analyse again” to compare the results.</li>
 <li><b>Save:</b> .sid (own GoatTracker-compatible player at $1000) and, depending on the SID count, .sng for GoatTracker 2 (1 SID), GoatTracker Stereo (2 SIDs) or .ggt for C64 GrooveGoat (4–8 SIDs, 6 SIDs as an 8-SID song).</li>

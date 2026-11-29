@@ -136,3 +136,5 @@ h3.sub { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; colo
 .stem .use input { margin: 0; accent-color: var(--accent); }
 .stem.unused { opacity: .5; border-style: dashed; }
 .useHint { grid-column: 1 / -1; }
+
+.tag.ki { background: var(--accent); color: #fff; }

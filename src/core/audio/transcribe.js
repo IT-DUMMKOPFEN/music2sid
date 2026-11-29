@@ -213,13 +213,14 @@ export function buildSong(input, { maxPoly = 3, rowsPerPattern = ROWS_PER_PATTER
     if (!ex) {
       const all = notes[p.stem];
       const n = pickExcerptNote(p.src, all, rate);
-      ex = { t0: n.start, t1: Math.min(n.end + 0.15, n.start + 1.6), midi: n.midi };
+      ex = { t0: n.start, t1: Math.min(n.end + 0.15, n.start + 1.6), midi: n.midi, gate: n.end - n.start };
     }
     const meanDur = p.drum ? 0 : p.src.reduce((s, n) => s + (n.end - n.start), 0) / p.src.length;
     const loop = !p.drum && meanDur > 0.45;
     const s = cutSample(samples.length + 1, PARTS[p.role].en, mono(p.stem), rate, ex.t0, ex.t1, { loop, pitch: ex.midi });
     samples.push(s);
     p.sample = s.index; p.exMidi = ex.midi; p.level = level[p.stem];
+    p.ex = { t0: ex.t0, t1: ex.t1, gate: ex.gate ?? (ex.t1 - ex.t0) * 0.5 };
   }
 
   // ---- channels + patterns
@@ -263,7 +264,7 @@ export function buildSong(input, { maxPoly = 3, rowsPerPattern = ROWS_PER_PATTER
   };
   return {
     song, nRows, startRow: rs, startTime: grid.t0 + rs * grid.rowSec,
-    parts: parts.map(p => ({ role: p.role, stem: p.stem, sample: p.sample, channels: p.channels.length, notes: p.channels.reduce((s, c) => s + c.length, 0), exMidi: p.exMidi, drum: !!p.drum, drumInfo: p.drumInfo, level: p.level })),
+    parts: parts.map(p => ({ role: p.role, stem: p.stem, sample: p.sample, channels: p.channels.length, notes: p.channels.reduce((s, c) => s + c.length, 0), exMidi: p.exMidi, drum: !!p.drum, drumInfo: p.drumInfo, level: p.level, ex: p.ex })),
     chanParts: chanList.map(c => c.part.role), levels: level,
   };
 }

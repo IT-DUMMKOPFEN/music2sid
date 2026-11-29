@@ -49,7 +49,7 @@ export function convertSong(mod, replay, analysis, opts = {}) {
     // the app passes every sample's preset; only a different one is a manual choice
     const manual = !!o.assignments[a.index] && o.assignments[a.index] !== a.presetId;
     const sw = a.synthWave || (o.soundMatch && !manual ? a.soundWave : null);
-    if (sw && !preset.drum && preset.cat !== 'drums' && preset.cat !== 'auto' && preset.id !== 'mute' && preset.cat !== 'fx') {
+    if (sw && !preset.ki && !preset.drum && preset.cat !== 'drums' && preset.cat !== 'auto' && preset.id !== 'mute' && preset.cat !== 'fx') {
       // synth instrument of the module, or waveform matched to the sound of the sample:
       // use that waveform (pulse width from the duty cycle / harmonic spectrum)
       const W = sw.wave;

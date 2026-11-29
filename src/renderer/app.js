@@ -7,6 +7,7 @@ import { fitADSR } from '../core/analyze.js';
 import { auditionSID } from '../core/audition.js';
 import { SMP_RATE } from '../core/audio/transcribe.js';
 import { MODELS } from '../core/models.js';
+import { kiTargets, applyKi } from '../core/kiinstr.js';
 import { T, CLASS_NAMES, HELP } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
@@ -244,6 +245,7 @@ async function analyseBuffer(buf) {
     const sameSong = S.origBuf === buf;
     S.ai = ai; S.origBuf = buf; S.stemBufs = {}; S.stemSolo = null;
     if (!sameSong) { S.use = { stems: null, drums: null }; S.roleAssign = {}; }
+    stopKi(); KI.cache = {};
     S.seed = 1; S.variant = 1; S.assign = {}; S.manual = new Set(); S.frame = 0; S.origOffset = 0; S.loaded = 'none';
     S.bpm = Math.round(ai.grid.bpm * 100) / 100;
     $('#optBpm').value = S.bpm; ['#optBpm', '#btnHalf', '#btnDouble', '#btnSaveStems', '#btnReanalyze'].forEach(s => { $(s).disabled = false; });
@@ -344,7 +346,7 @@ function runConvert(keepPos = false) {
     S.result = convertMusic(S.ctx, S.analysis, {
       seed: S.seed, creativity: S.variant > 1 ? +$('#optCreativity').value / 100 : 0, assignments, lang: S.lang,
       fitEnvelope: $('#optFitEnv').checked, useFilter: $('#optFilter').checked, model: $('#optModel').value, sids: sidCount(),
-      slides: 'off', vibrato: 'orig', soundMatch: $('#optSoundMatch').checked, noDrums: $('#optNoDrums').checked,
+      slides: 'off', vibrato: 'orig', soundMatch: $('#optSoundMatch').checked, ki: $('#optKi').checked, noDrums: $('#optNoDrums').checked,
       title: S.ctx.mod.title,
     });
     S.result.seconds = S.ctx.replay.rows.length * sidRowSec();
@@ -360,7 +362,58 @@ function reanalyze(keep = true) {
   for (const a of S.analysis.samples) if (a.used && S.roleAssign[a.role]) { S.assign[a.index] = S.roleAssign[a.role]; S.manual.add(a.index); }
   for (const a of S.analysis.samples) if (S.manual.has(a.index)) a.presetId = S.assign[a.index];
   for (const k of Object.keys(S.assign)) if (!S.manual.has(+k)) delete S.assign[k];
+  applyKiCache();
   runConvert(keep); renderSamples();
+  kickKi();
+}
+
+// ------------------------------------------------------------------ instrument AI (sound matching in workers)
+const KI = { cache: {}, job: 0, workers: [], left: 0, total: 0, timer: null };
+const kiOn = () => $('#optKi').checked;
+const kiModel = () => $('#optModel').value;
+function applyKiCache() {
+  if (!kiOn() || !S.analysis) return;
+  const c = KI.cache[kiModel()] || {};
+  const res = S.analysis.samples.filter(a => a.used && c[a.role]).map(a => ({ ...c[a.role], index: a.index, role: a.role }));
+  applyKi(S.analysis, res, { manual: S.manual });
+}
+function stopKi() { KI.job++; for (const w of KI.workers) w.terminate(); KI.workers = []; KI.left = 0; renderKiStatus(); }
+function kickKi() {
+  if (!kiOn() || !S.ctx || !S.ai) { renderKiStatus(); return; }
+  const model = kiModel(), c = (KI.cache[model] ||= {});
+  const targets = kiTargets(S.ctx, S.analysis, S.ai).filter(t => !c[t.role]);
+  stopKi();
+  if (!targets.length) return;
+  const job = KI.job, n = Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2), targets.length));
+  KI.left = targets.length; KI.total = targets.length; KI.prog = new Array(n).fill(0);
+  for (let k = 0; k < n; k++) {
+    const w = new Worker(new URL('match-worker.js', import.meta.url), { type: 'module' });
+    KI.workers.push(w);
+    const mine = targets.filter((_, i) => i % n === k);
+    w.onmessage = (e) => {
+      const m = e.data; if (job !== KI.job) return;
+      if (m.type === 'progress') { KI.prog[k] = m.p * mine.length; renderKiStatus(); return; }
+      if (m.type === 'part') {
+        c[m.result.role] = m.result; KI.left--;
+        if (S.analysis) {
+          const a = S.analysis.samples.find(x => x.used && x.role === m.result.role);
+          if (a) { applyKi(S.analysis, [{ ...m.result, index: a.index }], { manual: S.manual }); }
+          // rebuild the song a moment later (several parts may finish together)
+          clearTimeout(KI.timer); KI.timer = setTimeout(() => { runConvert(true); renderSamples(); }, 300);
+        }
+        renderKiStatus();
+      }
+      if (m.type === 'done') w.terminate();
+    };
+    w.onerror = (e) => { console.error('KI worker', e.message); KI.left = 0; renderKiStatus(); };
+    w.postMessage({ id: job, targets: mine, model, budget: 320 });
+  }
+  renderKiStatus();
+}
+function renderKiStatus() {
+  const el = $('#kiStatus'); if (!el) return;
+  if (KI.left > 0) { const done = (KI.prog || []).reduce((a, b) => a + b, 0); el.textContent = t('kiRunning', Math.min(KI.total, Math.floor(done)), KI.total); }
+  else el.textContent = '';
 }
 function reconvert() {
   if (!S.ctx) return;
@@ -504,9 +557,10 @@ function renderVoiceBtns() {
     box.appendChild(b);
   }
 }
-function presetOptions(selected, cls) {
+function presetOptions(selected, cls, kiId = null) {
   const rec = new Set(CLASS_PRESETS[cls] || []);
   let h = '';
+  if (kiId && PRESET_BY_ID[kiId]) h += `<optgroup label="${esc(t('kiGroup'))}"><option value="${kiId}" ${kiId === selected ? 'selected' : ''}>${esc(presetName(PRESET_BY_ID[kiId], S.lang))}</option></optgroup>`;
   if (rec.size) h += `<optgroup label="★ ${esc(cname(cls))}">` + [...rec].map(id => `<option value="${id}" ${id === selected ? 'selected' : ''}>${esc(presetName(PRESET_BY_ID[id], S.lang))}</option>`).join('') + '</optgroup>';
   for (const [cat, de, en] of CATEGORIES) {
     const items = PRESETS.filter(p => p.cat === cat && !rec.has(p.id));
@@ -524,11 +578,12 @@ function renderSamples() {
     const sel = S.assign[a.index] || a.presetId;
     const p = a.part || {};
     const tags = `<span class="tag main">${esc(cname(a.cls))}</span>` +
+      (a.kiId ? `<span class="tag ki" title="${esc(t('kiTip'))}">${esc(t('kiCloser', Math.round(Math.max(0, a.kiGain) * 100)))}</span>` : '') +
       (p.channels > 1 ? `<span class="tag">${p.channels}× ${S.lang === 'de' ? 'Stimmen' : 'voices'}</span>` : '') +
       (S.manual.has(a.index) ? `<span class="tag manual">${t('manual')}</span>` : a.learned ? `<span class="tag manual">${t('learned')}</span>` : '') +
       (a.distGuitar ? `<span class="tag" title="${esc(t('distGuitarTip'))}">${t(a.cleanGuitar ? 'distGuitarClean' : 'distGuitar')}</span>` : '');
     tr.innerHTML = `<td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${STEM_COL[p.stem] || '#888'}"></i> ${a.index}</td><td>${esc(rname(a.role))}</td><td>${tags}</td>` +
-      `<td><select>${presetOptions(sel, a.cls)}</select></td><td><button class="pbtn" data-a="orig">▶</button></td>` +
+      `<td><select>${presetOptions(sel, a.cls, a.kiId)}</select></td><td><button class="pbtn" data-a="orig">▶</button></td>` +
       `<td><button class="pbtn" data-a="sid">▶</button></td><td class="muted">${p.notes ?? a.hits}</td>`;
     tr.querySelector('select').onchange = (e) => setInstrument(a, e.target.value);
     tr.querySelector('[data-a=orig]').onclick = (e) => auditionSample(a, e.currentTarget);
@@ -659,7 +714,7 @@ async function init() {
   const saved = LS.get('opts', {});
   if (saved.model) $('#optModel').value = saved.model;
   if (saved.creativity !== undefined) $('#optCreativity').value = saved.creativity;
-  for (const [k, id] of [['fitEnv', '#optFitEnv'], ['filter', '#optFilter'], ['soundMatch', '#optSoundMatch'], ['noDrums', '#optNoDrums'], ['noVocals', '#optNoVocals'], ['cleanGuitar', '#optCleanGuitar']]) if (saved[k] !== undefined) $(id).checked = saved[k];
+  for (const [k, id] of [['ki', '#optKi'], ['fitEnv', '#optFitEnv'], ['filter', '#optFilter'], ['soundMatch', '#optSoundMatch'], ['noDrums', '#optNoDrums'], ['noVocals', '#optNoVocals'], ['cleanGuitar', '#optCleanGuitar']]) if (saved[k] !== undefined) $(id).checked = saved[k];
   $('#optSids').value = SID_CHOICES.includes(+saved.sids) ? saved.sids : 4;
   if (saved.poly !== undefined) $('#optPoly').value = saved.poly;
   applyLang();
@@ -667,7 +722,7 @@ async function init() {
   if (api.onOpenPath) api.onOpenPath(async (p) => { const r = await api.readFile(p); if (r) openFile(r); });
   if (api.onProgress) api.onProgress((m) => busy(true, m.stage === 'done' ? 'build' : m.stage, m.p || 0, m.detail || ''));
   const saveOpts = () => LS.set('opts', { sids: +$('#optSids').value, model: $('#optModel').value, creativity: +$('#optCreativity').value, fitEnv: $('#optFitEnv').checked, filter: $('#optFilter').checked,
-    soundMatch: $('#optSoundMatch').checked, noDrums: $('#optNoDrums').checked, noVocals: $('#optNoVocals').checked, cleanGuitar: $('#optCleanGuitar').checked, poly: +$('#optPoly').value });
+    soundMatch: $('#optSoundMatch').checked, ki: $('#optKi').checked, noDrums: $('#optNoDrums').checked, noVocals: $('#optNoVocals').checked, cleanGuitar: $('#optCleanGuitar').checked, poly: +$('#optPoly').value });
   $('#btnOpen').onclick = async () => { const f = await api.openAudio(); if (f) openFile(f); };
   $('#aiSep').onchange = (e) => setAiOpt('separate', e.target.value);
   $('#aiVocals').onchange = (e) => setAiOpt('vocals', e.target.value);
@@ -698,7 +753,8 @@ async function init() {
   $('#optBpm').onchange = () => setTempo(+$('#optBpm').value);
   $('#btnHalf').onclick = () => setTempo(S.bpm / 2);
   $('#btnDouble').onclick = () => setTempo(S.bpm * 2);
-  $('#optModel').onchange = () => { saveOpts(); sidMsg({ type: 'model', model: $('#optModel').value }); if (S.ctx) runConvert(true); };
+  $('#optModel').onchange = () => { saveOpts(); sidMsg({ type: 'model', model: $('#optModel').value }); if (S.ctx) reanalyze(true); };
+  $('#optKi').onchange = () => { saveOpts(); if (!kiOn()) stopKi(); if (S.ctx) reanalyze(true); };
   $('#optCreativity').onchange = saveOpts;
   $('#optSids').onchange = () => { saveOpts(); S.solo = -1; if (S.ctx) { if (+$('#optPoly').value === 0) rebuild(); else runConvert(true); } else renderVoiceBtns(); };
   $('#optPoly').onchange = () => { saveOpts(); if (S.ctx) rebuild(); };

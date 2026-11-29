@@ -38,6 +38,7 @@ App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deuts
   - Bei wenigen Stimmen bevorzugt der Arranger Gesang bzw. Melodie, Bass, Bassdrum und Snare. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.
   - „Akkord-Stimmen je Instrument“ steuert, wie viel Begleitung übernommen wird (Auto: mehr bei mehr SIDs).
 - **Vorhören** mit eingebautem 6502- und SID-Emulator (6581/8580): A/B-Vergleich mit dem Original (zeitlich synchron), Stimmen stumm/solo, Oszilloskop, Notenansicht, **Lautstärkeregler (Standard 80 %)**.
+- **KI-Instrumente (Sound-Matching)**: Für jede Spur baut eine Instrumenten-KI im Hintergrund ein eigenes SID-Instrument: Wellenform-Abfolge, Pulsbreite und Modulation, ADSR, Filter und Filterfahrt, bei Drums Rauschen, Körper und Tonhöhen-Abfall. Sie spielt Hunderte Kandidaten im SID-Emulator des gewählten Chips (8580 oder 6581) und vergleicht sie mit einem echten Ton der Spur (Log-Mel-Spektrogramm über die Zeit). Ist das Ergebnis deutlich näher als das beste Bibliotheks-Instrument, wird es verwendet. Code: `src/core/soundmatch.js`, `src/core/kiinstr.js`, läuft in Web Workern.
 - **Spuren auswählen**: Bei den getrennten Spuren entscheidet ein Häkchen „SID“, was konvertiert wird, z. B. nur Bass und Drums. Mit DrumSep oder LarsNet lassen sich auch einzelne Trommeln wählen. Die frei werdenden Stimmen bekommen die übrigen Spuren.
 - **Speichern**:
 
@@ -139,6 +140,8 @@ GPL-3.0, siehe [LICENSE](LICENSE).
 - **Preview** with the built-in 6502 + SID emulator (6581/8580), time-synchronous A/B against the original, mute/solo, piano-roll view, **volume slider (default 80 %)**.
 - **Files**: 1 SID → PSID v2 + GoatTracker 2 .sng. 2 SIDs → PSID v3 + GoatTracker Stereo .sng. 4/6/8 → PSID v5 + C64 GrooveGoat .ggt (6 as an 8-SID song).
 - Models run locally with ONNX Runtime Web (WebAssembly) in a separate process; nothing is uploaded. The JavaScript STFT/iSTFT around Demucs matches PyTorch (max. difference 1e-5), and the Basic Pitch post-processing gives the same notes as the original Python package.
+
+AI instruments: an instrument AI builds an own SID instrument for every part by sound matching in the SID emulation of the chosen chip (8580 or 6581) and uses it where it is clearly closer to the original than the library.
 
 Choosing parts: a “SID” tick on every separated part (and on single drums with a drum model) decides what is converted, e.g. only bass and drums.
 
