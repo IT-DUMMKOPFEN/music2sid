@@ -144,7 +144,10 @@ function cutSample(index, name, mono, rate, t0, t1, { loop = false, pitch = null
 
 // ---------------------------------------------------------------------------- main
 // input: { rate, mix:[L,R], stems:{name:[L,R]}, notes:{stem:[notes]}, drums:[hits], grid, title }
-export function buildSong(input, { maxPoly = 3, rowsPerPattern = ROWS_PER_PATTERN, speed = 6 } = {}) {
+// use = { stems: ['bass', 'drums', …] | null (all), drums: ['kick', 'snare', …] | null (all) }: only these parts go into the song
+export function buildSong(input, { maxPoly = 3, rowsPerPattern = ROWS_PER_PATTERN, speed = 6, use = null } = {}) {
+  const useStem = (s) => !use || !use.stems || use.stems.includes(s);
+  const useDrum = (r) => !use || !use.drums || use.drums.includes(r);
   const { rate, stems, notes, drums, grid } = input;
   const dur = input.mix[0].length / rate;
   const nRows = Math.max(rowsPerPattern, Math.ceil((dur - grid.t0) / grid.rowSec) + 1);
@@ -158,11 +161,11 @@ export function buildSong(input, { maxPoly = 3, rowsPerPattern = ROWS_PER_PATTER
   for (const s of Object.keys(stems)) level[s] = 20 * Math.log10((rmsOf(mono(s)) || 1e-9) / mixRms);
 
   // ---- drums
-  if (drums && drums.length && level.drums > -30) {
+  if (drums && drums.length && level.drums > -30 && useStem('drums')) {
     const groups = { kick: [], snare: [], tom: [], hihat: [], cymbal: [] };
     for (const h of drums) (groups[h.type === 'hihat_open' ? 'hihat' : h.type] || groups.hihat).push(h);
     for (const [role, hits] of Object.entries(groups)) {
-      if (hits.length < 3) continue;
+      if (hits.length < 3 || !useDrum(role)) continue;
       const rows = [];
       let lastRow = -1;
       for (const h of hits) {
@@ -181,7 +184,7 @@ export function buildSong(input, { maxPoly = 3, rowsPerPattern = ROWS_PER_PATTER
 
   // ---- pitched stems
   for (const [stem, map] of Object.entries(STEM_PARTS)) {
-    const list = notes[stem]; if (!list || !list.length || !(level[stem] > -32)) continue;
+    const list = notes[stem]; if (!useStem(stem) || !list || !list.length || !(level[stem] > -32)) continue;
     const [lo, hi] = MIDI_RANGE[stem];
     let ns = toRows(list.filter(n => n.midi >= lo && n.midi <= hi), grid, nRows);
     if (ns.length < 4) continue;

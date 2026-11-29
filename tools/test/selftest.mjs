@@ -86,5 +86,12 @@ for (const sids of SID_CHOICES) {
   ok(r.voices === sids * 3 && tune.sids.length === sids && e > 1 && r.songs[0].ext === (sids > 2 ? 'ggt' : 'sng'),
     `${sids} SID(s): .sid ${r.sidInfo.size} bytes, .${r.songs[0].ext}, preview energy ${e.toFixed(0)}`);
 }
+// only some parts into the SID (bass + kick)
+{
+  const c2 = buildModule(ai, { title: 'selftest', use: { stems: ['bass', 'drums'], drums: ['kick'] } });
+  const roles = c2.parts.map(p => p.role).sort().join(',');
+  const r = convertMusic(c2, analyzeMusic(c2, {}), { sids: 1 });
+  ok(roles === 'bass,kick' && r.sid.length > 0, `part selection bass + kick -> ${roles}`);
+}
 console.log(fails ? `${fails} test(s) failed` : 'all tests passed');
 process.exit(fails ? 1 : 0);

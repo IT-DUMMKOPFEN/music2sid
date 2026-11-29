@@ -96,7 +96,7 @@ export async function analyzeAudio(audio, load, Tensor, { onProgress = () => {},
 }
 
 // ---------------------------------------------------------------------------- step 2: virtual module
-export function buildModule(ai, { title = '', bpm = 0, maxPoly = 3 } = {}) {
+export function buildModule(ai, { title = '', bpm = 0, maxPoly = 3, use = null } = {}) {
   let grid = ai.grid;
   if (bpm && Math.abs(bpm - grid.bpm) > 0.01) {
     // user tempo: keep the downbeat, new period
@@ -104,7 +104,7 @@ export function buildModule(ai, { title = '', bpm = 0, maxPoly = 3 } = {}) {
     let t0 = grid.t0 + 4 * grid.beatSec; while (t0 > 0) t0 -= 4 * beatSec;
     grid = { ...grid, bpm, beatSec, rowSec: beatSec / grid.rowsPerBeat, t0 };
   }
-  const built = buildSong({ ...ai, grid, title }, { maxPoly });
+  const built = buildSong({ ...ai, grid, title }, { maxPoly, use });
   const replay = replaySong(built.song, { maxRows: 100000 });
   return { mod: built.song, replay, parts: built.parts, chanParts: built.chanParts, levels: built.levels, grid, startTime: built.startTime };
 }

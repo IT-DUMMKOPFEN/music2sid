@@ -38,6 +38,7 @@ App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deuts
   - Bei wenigen Stimmen bevorzugt der Arranger Gesang bzw. Melodie, Bass, Bassdrum und Snare. Drums werden mit Bass oder Melodie auf einer Stimme kombiniert.
   - „Akkord-Stimmen je Instrument“ steuert, wie viel Begleitung übernommen wird (Auto: mehr bei mehr SIDs).
 - **Vorhören** mit eingebautem 6502- und SID-Emulator (6581/8580): A/B-Vergleich mit dem Original (zeitlich synchron), Stimmen stumm/solo, Oszilloskop, Notenansicht, **Lautstärkeregler (Standard 80 %)**.
+- **Spuren auswählen**: Bei den getrennten Spuren entscheidet ein Häkchen „SID“, was konvertiert wird, z. B. nur Bass und Drums. Mit DrumSep oder LarsNet lassen sich auch einzelne Trommeln wählen. Die frei werdenden Stimmen bekommen die übrigen Spuren.
 - **Speichern**:
 
   | SIDs | Dateien |
@@ -50,7 +51,7 @@ App für **macOS (Apple Silicon + Intel), Windows und Linux**, Oberfläche Deuts
 
 ## Installation
 
-Downloads unter [Releases](https://github.com/IT-DUMMKOPFEN/music2sid/releases) bzw. in den [Actions-Artefakten](https://github.com/IT-DUMMKOPFEN/music2sid/actions):
+Einzelne Downloads (kein ZIP) unter **[Releases → latest](https://github.com/IT-DUMMKOPFEN/music2sid/releases/tag/latest)**. Diese Seite wird bei jeder Änderung neu gebaut. Versionen (`v…`) stehen unter [Releases](https://github.com/IT-DUMMKOPFEN/music2sid/releases):
 
 | System | Datei |
 |---|---|
@@ -139,4 +140,6 @@ GPL-3.0, siehe [LICENSE](LICENSE).
 - **Files**: 1 SID → PSID v2 + GoatTracker 2 .sng. 2 SIDs → PSID v3 + GoatTracker Stereo .sng. 4/6/8 → PSID v5 + C64 GrooveGoat .ggt (6 as an 8-SID song).
 - Models run locally with ONNX Runtime Web (WebAssembly) in a separate process; nothing is uploaded. The JavaScript STFT/iSTFT around Demucs matches PyTorch (max. difference 1e-5), and the Basic Pitch post-processing gives the same notes as the original Python package.
 
-Installation: download from Releases/Actions. The apps are unsigned: on macOS right-click → Open (or `xattr -cr /Applications/music2sid.app`), on Windows “More info” → “Run anyway”.
+Choosing parts: a “SID” tick on every separated part (and on single drums with a drum model) decides what is converted, e.g. only bass and drums.
+
+Installation: single downloads (no ZIP) under [Releases → latest](https://github.com/IT-DUMMKOPFEN/music2sid/releases/tag/latest). The apps are unsigned: on macOS right-click → Open (or `xattr -cr /Applications/music2sid.app`), on Windows “More info” → “Run anyway”.

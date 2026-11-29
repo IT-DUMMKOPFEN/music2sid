@@ -23,6 +23,7 @@ const S = {
   mode: 'sid', playing: false, frame: 0, mute: new Array(24).fill(false), solo: -1,
   audio: null, node: null, gain: null, origBuf: null, src: null, srcStart: 0, origOffset: 0, stemSolo: null, stemBufs: {},
   loaded: 'none', savedDir: LS.get('savedDir', ''),
+  use: { stems: null, drums: null }, roleAssign: {},
   models: {}, aiOpts: Object.assign({ separate: 'htdemucs_6s', vocals: 'none', drums: 'dsp' }, LS.get('aiOpts', {})), dl: null,
 };
 const t = (k, ...a) => { const v = T[S.lang][k]; return typeof v === 'function' ? v(...a) : (v ?? k); };
@@ -240,7 +241,9 @@ async function analyseBuffer(buf) {
     for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c).slice());
     const ai = await api.analyze({ rate: buf.sampleRate, channels, ai: { ...S.aiOpts } });
     busy(true, 'build', 0.5);
+    const sameSong = S.origBuf === buf;
     S.ai = ai; S.origBuf = buf; S.stemBufs = {}; S.stemSolo = null;
+    if (!sameSong) { S.use = { stems: null, drums: null }; S.roleAssign = {}; }
     S.seed = 1; S.variant = 1; S.assign = {}; S.manual = new Set(); S.frame = 0; S.origOffset = 0; S.loaded = 'none';
     S.bpm = Math.round(ai.grid.bpm * 100) / 100;
     $('#optBpm').value = S.bpm; ['#optBpm', '#btnHalf', '#btnDouble', '#btnSaveStems', '#btnReanalyze'].forEach(s => { $(s).disabled = false; });
@@ -323,7 +326,9 @@ function aiInput() {
 // virtual module + instrument analysis (again after tempo or polyphony changes)
 function rebuild() {
   const title = S.file ? S.file.name.replace(/\.[^.]*$/, '') : 'music2sid';
-  S.ctx = buildModule(aiInput(), { title, bpm: S.bpm, maxPoly: polyCount() });
+  S.ctx = buildModule(aiInput(), { title, bpm: S.bpm, maxPoly: polyCount(), use: S.use });
+  // manual instrument choices belong to a part (sample numbers change when parts are left out)
+  S.assign = {}; S.manual = new Set();
   reanalyze(false);
   renderSongInfo(); renderSamples();
 }
@@ -352,6 +357,7 @@ function runConvert(keepPos = false) {
 function reanalyze(keep = true) {
   if (!S.ctx) return;
   S.analysis = analyzeMusic(S.ctx, analysisOpts());
+  for (const a of S.analysis.samples) if (a.used && S.roleAssign[a.role]) { S.assign[a.index] = S.roleAssign[a.role]; S.manual.add(a.index); }
   for (const a of S.analysis.samples) if (S.manual.has(a.index)) a.presetId = S.assign[a.index];
   for (const k of Object.keys(S.assign)) if (!S.manual.has(+k)) delete S.assign[k];
   runConvert(keep); renderSamples();
@@ -363,7 +369,7 @@ function reconvert() {
   setStatus(t('variant', S.variant));
 }
 function setInstrument(a, presetId) {
-  S.assign[a.index] = presetId; S.manual.add(a.index);
+  S.assign[a.index] = presetId; S.manual.add(a.index); S.roleAssign[a.role] = presetId;
   const pr = PRESET_BY_ID[presetId];
   const cls = Object.keys(CLASS_PRESETS).find(c => CLASS_PRESETS[c][0] === presetId) || Object.keys(CLASS_PRESETS).find(c => CLASS_PRESETS[c].includes(presetId)) || a.cls;
   const mem = LS.get('memory', []).filter(m => !(m.f && a.features && m.f.every((v, i) => Math.abs(v - a.features[i]) < 1e-6)));
@@ -435,19 +441,46 @@ function renderStats() {
   if (r.overflow) w.push(t('ovf'));
   $('#warnings').textContent = w.join(' ');
 }
+// which separated parts go into the SID (checkboxes in the stems card)
+const DRUM_ROLES = { kick: ['kick'], bombo: ['kick'], snare: ['snare'], redoblante: ['snare'], toms: ['tom'], hihat: ['hihat'], cymbals: ['cymbal'], platillos: ['hihat', 'cymbal'] };
+const ALL_DRUM_ROLES = ['kick', 'snare', 'tom', 'hihat', 'cymbal'];
+const stemOn = (s) => !S.use.stems || S.use.stems.includes(s);
+const drumOn = (k) => (DRUM_ROLES[k] || []).every(r => !S.use.drums || S.use.drums.includes(r));
+function setUse(kind, key, on) {
+  if (kind === 'stem') {
+    const cur = new Set(S.use.stems || STEMS);
+    on ? cur.add(key) : cur.delete(key);
+    S.use.stems = cur.size === STEMS.length ? null : [...cur];
+  } else {
+    const cur = new Set(S.use.drums || ALL_DRUM_ROLES);
+    for (const r of DRUM_ROLES[key] || []) on ? cur.add(r) : cur.delete(r);
+    S.use.drums = cur.size === ALL_DRUM_ROLES.length ? null : [...cur];
+    // a drum ticked on means the drum part as a whole is used
+    if (on && S.use.stems && !S.use.stems.includes('drums')) S.use.stems = [...S.use.stems, 'drums'];
+  }
+  const nothing = (S.use.stems && !S.use.stems.length) || (S.use.stems && S.use.stems.length === 1 && S.use.stems[0] === 'drums' && S.use.drums && !S.use.drums.length);
+  if (nothing) { setStatus(t('useNone')); renderStems(); return; }
+  const was = S.playing && S.mode === 'sid'; if (was) pause();
+  S.frame = 0; S.loaded = 'none';
+  rebuild(); renderStems();
+  if (was) play();
+}
 function renderStems() {
   const box = $('#stemView');
   if (!S.ai) { box.textContent = t('stemsEmpty'); return; }
   const lv = S.ctx ? S.ctx.levels : {};
   box.classList.remove('muted');
+  const cb = (kind, key, on) => `<label class="use" title="${esc(t('useTip'))}"><input type="checkbox" data-use="${kind}:${key}" ${on ? 'checked' : ''}>SID</label>`;
   box.innerHTML = STEMS.filter(s => S.ai.stems[s]).map(s => {
     const db = lv[s] ?? -60, w = Math.max(0, Math.min(100, (db + 40) * 2.5));
-    return `<div class="stem ${db < -32 ? 'off' : ''}" title="${db.toFixed(1)} dB"><button class="pbtn ${S.stemSolo === s && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="${s}">▶</button>` +
-      `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL[s]}"></i><span class="nm">${esc(T[S.lang].stemNames[s])}</span><span class="lv"><b style="width:${w}%"></b></span></div>`;
+    return `<div class="stem ${db < -32 ? 'off' : ''} ${stemOn(s) ? '' : 'unused'}" title="${db.toFixed(1)} dB"><button class="pbtn ${S.stemSolo === s && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="${s}">▶</button>` +
+      `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL[s]}"></i><span class="nm">${esc(T[S.lang].stemNames[s])}</span><span class="lv"><b style="width:${w}%"></b></span>${cb('stem', s, stemOn(s))}</div>`;
   }).join('');
   const ds = S.ai.drumStems || {};
-  box.innerHTML += Object.keys(ds).map(k => `<div class="stem sub"><button class="pbtn ${S.stemSolo === 'd:' + k && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="d:${k}">▶</button>` +
-    `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL.drums};opacity:.6"></i><span class="nm">${esc(T[S.lang].stemNames.drums)} · ${esc(T[S.lang].drumStemNames[k] || k)}</span></div>`).join('');
+  box.innerHTML += Object.keys(ds).map(k => `<div class="stem sub ${stemOn('drums') && drumOn(k) ? '' : 'unused'}"><button class="pbtn ${S.stemSolo === 'd:' + k && S.playing && S.mode === 'orig' ? 'on' : ''}" data-stem="d:${k}">▶</button>` +
+    `<i style="width:10px;height:10px;border-radius:3px;background:${STEM_COL.drums};opacity:.6"></i><span class="nm">${esc(T[S.lang].stemNames.drums)} · ${esc(T[S.lang].drumStemNames[k] || k)}</span>${cb('drum', k, stemOn('drums') && drumOn(k))}</div>`).join('');
+  box.innerHTML += `<div class="small muted useHint">${esc(t('useHint'))}</div>`;
+  box.querySelectorAll('[data-use]').forEach(c => { c.onchange = () => { const [kind, key] = c.dataset.use.split(':'); setUse(kind, key, c.checked); }; });
   box.querySelectorAll('[data-stem]').forEach(b => { b.onclick = async () => {
     const s = b.dataset.stem;
     await ensureAudio(); stopAudition();
