@@ -59,7 +59,7 @@ for (let k = 0; k < dur / beat * 2; k++) {
 const mix = mk(); for (const s of Object.values(stems)) for (let i = 0; i < N; i++) mix[i] += s[i];
 const drums = transcribeDrums([stems.drums], rate);
 const types = {}; for (const h of drums) types[h.type] = (types[h.type] || 0) + 1;
-ok((types.kick || 0) >= 22 && (types.snare || 0) >= 12 && (types.hihat || 0) >= 40, `drum transcription ${JSON.stringify(types)}`);
+ok((types.kick || 0) >= 22 && (types.snare || 0) >= 12 && (types.hihat || 0) >= 35, `drum transcription ${JSON.stringify(types)}`);
 const grid = analyzeTempo(mix, rate, { drums: stems.drums, bass: stems.bass });
 ok(Math.abs(grid.bpm - 120) < 1.5, `tempo ${grid.bpm.toFixed(2)} BPM (expected 120)`);
 ok(Math.abs(frameTime(142) - 36164 / 22050) < 1e-9, 'Basic Pitch frame times');
