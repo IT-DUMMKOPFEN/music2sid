@@ -105,5 +105,16 @@ for (const sids of SID_CHOICES) {
   const r = matchInstrument({ audio, note: 36, gateSec: 0.4, cls: 'bass', info: {}, library: [{ id: 'wrong', ...wrong }] }, { model: '8580', budget: 120 });
   ok(r.loss < r.libLoss * 0.5, `instrument AI finds a SID sound again (distance ${r.loss.toFixed(2)} vs wrong preset ${r.libLoss.toFixed(2)})`);
 }
+// instrument AI for drums: an electronic bass drum (falling sine, 80 ms) must become a short, low SID drum
+// that dies away by itself (no sustain: in the song the gate stays open until the next hit)
+{
+  const { matchInstrument, renderNote } = await import('../../src/core/soundmatch.js');
+  const R = 22050, audio = new Float32Array(R * 0.6);
+  let ph = 0; for (let i = 0; i < audio.length; i++) { const t = i / R; ph += 2 * Math.PI * (50 + 100 * Math.exp(-t / 0.03)) / R; audio[i] = Math.sin(ph) * Math.exp(-t / 0.08); }
+  const r = matchInstrument({ audio, note: 48, gateSec: 0.05, endSec: 0.3, drum: true, cls: 'kick', info: {}, library: [] }, { model: '8580', budget: 120 });
+  const x = renderNote(r.preset, r.env, { note: 48, gateSec: 0.6, totalSec: 0.6, model: '8580' });
+  const pk = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), tail = x.subarray(Math.round(0.45 * R)).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  ok((r.env.sr >> 4) === 0 && tail < pk * 0.1 && r.params.bw > 0, `instrument AI drum: kick with body, no sustain (tail ${(tail / pk).toFixed(3)}, loss ${r.loss.toFixed(2)})`);
+}
 console.log(fails ? `${fails} test(s) failed` : 'all tests passed');
 process.exit(fails ? 1 : 0);

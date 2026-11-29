@@ -2,7 +2,7 @@
 // (c) IT-DUMMKOPFEN, GPL-3.0
 // Three bands with their own onset detectors: low (bass drum), mid (snare, toms, claps) and high
 // (hi-hats, cymbals). Every hit is described by spectrum and decay and gets a drum type.
-import { stftMag, toMono } from './dsp.js';
+import { stftMag, toMono, fft, hann } from './dsp.js';
 
 const HOP_S = 0.005;
 
@@ -88,7 +88,9 @@ export function transcribeDrums(stereo, rate, { debug = false } = {}) {
     // bass drum: strong low band, and the upper mids do not dominate
     const kick = L > 0.35 && L > 0.6 * U;
     // snare / clap: noisy upper mids clearly above what a bass-drum click gives
-    const snare = U > 0.4 && (U > 1.1 * L || flat > 0.3) && M > 0.25;
+    let snare = U > 0.4 && (U > 1.1 * L || flat > 0.3) && M > 0.25;
+    // a bass drum with a noise click (electronic kits) is not a snare: on a kick only a loud snare counts
+    if (snare && kick && L > U && U < 0.7) snare = false;
     // tom: mids without noise and without a bass drum
     const tom = !kick && !snare && M > 0.5 && flat < 0.15 && U < 0.4;
     // hi-hat / cymbal: highs that are not just the top of a snare
@@ -106,6 +108,17 @@ export function transcribeDrums(stereo, rate, { debug = false } = {}) {
   return hits;
 }
 
+// spectral centroid (Hz) and flatness of ~45 ms from t on: tells noise (hi-hats) from tones (toms)
+const HW = hann(1024);
+function hitSpectrum(x, rate, t) {
+  const n = 1024, re = new Float64Array(n), im = new Float64Array(n), o = Math.round(t * rate);
+  for (let i = 0; i < n; i++) re[i] = (x[o + i] || 0) * HW[i];
+  fft(re, im);
+  let sw = 0, s = 0, lg = 0, m = 0;
+  for (let k = 1; k < n / 2; k++) { const p = re[k] * re[k] + im[k] * im[k] + 1e-12; sw += p * k; s += p; lg += Math.log(p); m++; }
+  return { cen: (sw / s) * rate / n, flat: Math.exp(lg / m) / (s / m) };
+}
+
 // drum stems from a drum separation model (DrumSep: kick/snare/cymbals/toms, LarsNet: kick/snare/toms/hihat/cymbals)
 // -> hits; every stem gets its own onset detector, so simultaneous hits are no longer a problem
 export function transcribeDrumStems(stems, rate) {
@@ -117,8 +130,8 @@ export function transcribeDrumStems(stems, rate) {
     return e;
   };
   // the loudest stem sets the floor: a stem with only crosstalk produces no hits
-  const envs = {}; let gmax = 0;
-  for (const [name, st] of Object.entries(stems)) { const e = env(toMono(st)); envs[name] = e; for (const v of e) gmax = Math.max(gmax, v); }
+  const envs = {}, monos = {}; let gmax = 0;
+  for (const [name, st] of Object.entries(stems)) { const m = monos[name] = toMono(st), e = env(m); envs[name] = e; for (const v of e) gmax = Math.max(gmax, v); }
   const cfg = { bombo: { gap: 0.08, type: 'kick' }, redoblante: { gap: 0.07, type: 'snare' }, platillos: { gap: 0.045, type: 'cymbals' },
     kick: { gap: 0.08, type: 'kick' }, snare: { gap: 0.07, type: 'snare' }, toms: { gap: 0.07, type: 'tom' }, hihat: { gap: 0.045, type: 'hihat' }, cymbals: { gap: 0.045, type: 'cymbals' } };
   const cand = [];
@@ -142,11 +155,14 @@ export function transcribeDrumStems(stems, rate) {
     if (cand.some(y => y !== x && rule[y.c.type] && Math.abs(y.t - x.t) < 0.03 && y.h.peak > rule[y.c.type] * x.h.peak)) continue;
     const { c, h, e, mx } = x;
     const dec = decayOf(e, h.f), level = Math.min(1, h.peak / mx);
+    const { cen, flat } = hitSpectrum(monos[x.name], rate, Math.max(0, x.t - 0.005));
     let type = c.type;
+    // electronic hi-hats (short bright noise) end up in the tom stem of DrumSep: such a "tom" is a hi-hat
+    if (type === 'tom' && cen > 1800 && dec < 0.05) type = 'hihat';
     // DrumSep puts hi-hats and cymbals into one stem: short = hi-hat, long and loud = crash
     if (type === 'cymbals') type = dec < 0.3 ? 'hihat' : (level > 0.5 ? 'cymbal' : 'hihat_open');
     else if (type === 'hihat' && dec > 0.35) type = 'hihat_open';
-    hits.push({ t: x.t, type, level, dec, cen: 0, flat: 0 });
+    hits.push({ t: x.t, type, level, dec, cen, flat });
   }
   hits.sort((a, b) => a.t - b.t);
   return hits;

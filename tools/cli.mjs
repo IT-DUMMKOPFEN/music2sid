@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // music2sid command line: node tools/cli.mjs <audio> [--sids N] [--out dir] [--stems dir] [--render sec]
 //   [--sep htdemucs_6s|htdemucs_ft|bs_roformer] [--vocals none|melband_kim] [--drums dsp|drumsep|larsnet] [--models dir]
-import fs from 'fs'; import path from 'path';
+import fs from 'fs'; import path from 'path'; import v8 from 'v8';
 import { ort } from '../src/main/ort.mjs';
 import { makeLoader } from '../src/main/models.mjs';
 import { decodeFile, writeWav } from './test/decode.mjs';
@@ -27,7 +27,14 @@ if (stemsDir) { stems = {}; for (const s of ['drums', 'bass', 'other', 'vocals',
 const load = makeLoader({ builtinDir: path.join(ROOT, 'models'), userDir: opt('models', path.join(ROOT, 'models')) });
 const aiOpts = { separate: opt('sep', 'htdemucs_6s'), vocals: opt('vocals', 'none'), drums: opt('drums', 'dsp') };
 let t = Date.now();
-const ai = await analyzeAudio(audio, load, ort.Tensor, { stems, ai: aiOpts, onProgress: (s, p, d) => { if (p === 0) process.stderr.write(s + (d ? '(' + d + ')' : '') + ' '); } });
+// --cache file: keep the AI analysis (separation, notes, drums) between runs
+const cacheFile = opt('cache', null);
+let ai;
+if (cacheFile && fs.existsSync(cacheFile)) ai = v8.deserialize(fs.readFileSync(cacheFile));
+else {
+  ai = await analyzeAudio(audio, load, ort.Tensor, { stems, ai: aiOpts, onProgress: (s, p, d) => { if (p === 0) process.stderr.write(s + (d ? '(' + d + ')' : '') + ' '); } });
+  if (cacheFile) fs.writeFileSync(cacheFile, v8.serialize(ai));
+}
 await load.release();
 const dump = opt('dump-stems', null);
 if (dump && !stems) { fs.mkdirSync(dump, { recursive: true }); for (const [k, v] of Object.entries(ai.stems)) await writeWav(path.join(dump, k + '.wav'), v); }
@@ -44,6 +51,14 @@ if (args.includes('--ki')) {
   const res = [];
   for (const tg of kiTargets(ctx, an, { rate: R, stems: mono, drumStems: ai.drumStems ? dmono : null })) {
     const r = matchInstrument(tg, { model, budget: +opt('budget', 320) });
+    if (args.includes('--ki-dump')) {
+      // target hit and the generated instrument as WAVs (listening / spectrogram comparison)
+      const { renderNote } = await import('../src/core/soundmatch.js');
+      const tot = Math.min(1.4, tg.audio.length / R);
+      await writeWav(path.join(out, `ki_${tg.role}_target.wav`), [tg.audio], R);
+      await writeWav(path.join(out, `ki_${tg.role}_ki.wav`), [renderNote(r.preset, r.env, { note: tg.note, gateSec: Math.min(tg.gateSec, tot), totalSec: tot, model })], R);
+      console.log('  ', tg.role, JSON.stringify(r.params), 'end', tg.endSec.toFixed(3));
+    }
     res.push({ ...r, role: tg.role, index: tg.index, model });
     console.log('  KI', tg.role.padEnd(14), 'lib', r.libId, r.libLoss.toFixed(2), '-> KI', r.loss.toFixed(2));
   }

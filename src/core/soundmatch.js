@@ -42,17 +42,19 @@ export function renderNote(preset, env, { note, gateSec, totalSec, model = '8580
 }
 
 // ---------------------------------------------------------------- features
-let MEL = null;
+let MEL = null, MEL_HZ = null;
 function melBank() {
   if (MEL) return MEL;
   const bins = NFFT / 2 + 1, mel = (f) => 2595 * Math.log10(1 + f / 700), inv = (m) => 700 * (10 ** (m / 2595) - 1);
   const lo = mel(40), hi = mel(10000), pts = Array.from({ length: BANDS + 2 }, (_, i) => inv(lo + (hi - lo) * i / (BANDS + 1)) / (MATCH_RATE / NFFT));
+  MEL_HZ = Array.from({ length: BANDS }, (_, b) => pts[b + 1] * MATCH_RATE / NFFT);
   MEL = Array.from({ length: BANDS }, (_, b) => { const w = new Float32Array(bins); for (let k = 0; k < bins; k++) { const a = (k - pts[b]) / (pts[b + 1] - pts[b]), c = (pts[b + 2] - k) / (pts[b + 2] - pts[b + 1]); w[k] = Math.max(0, Math.min(a, c)); } return w; });
   return MEL;
 }
 const WIN = hann(NFFT);
 // log-mel frames from the onset on (first frame above -35 dB of the loudest), normalised to 0 dB max
-export function features(x, maxSec) {
+// band: [loHz, hiHz] – mainly that range counts (a kick taken from the whole drum part: its low end)
+export function features(x, maxSec, band = null) {
   const nf = Math.max(1, Math.floor((x.length - NFFT) / HOP) + 1), bank = melBank();
   const re = new Float64Array(NFFT), im = new Float64Array(NFFT), frames = [], energy = [];
   for (let f = 0; f < nf; f++) {
@@ -61,7 +63,9 @@ export function features(x, maxSec) {
     energy.push(e);
     fft(re, im);
     const p = new Float32Array(NFFT / 2 + 1); for (let k = 0; k < p.length; k++) p[k] = re[k] * re[k] + im[k] * im[k];
-    frames.push(bank.map(w => { let s = 1e-12; for (let k = 0; k < w.length; k++) s += w[k] * p[k]; return 10 * Math.log10(s); }));
+    // (outside the band: 20 dB quieter, so other drums hardly count but a hiss tail of the candidate still does)
+    frames.push(bank.map((w, b) => { let s = 1e-12; for (let k = 0; k < w.length; k++) s += w[k] * p[k]; return 10 * Math.log10(s) - (band && (MEL_HZ[b] < band[0] || MEL_HZ[b] > band[1]) ? 20 : 0); }));
+    if (band) { let s = 0; for (const v of frames[f]) s += 10 ** (v / 10); energy[f] = s; }
   }
   const emax = Math.max(...energy, 1e-20);
   let on = energy.findIndex(e => e > emax * 10 ** (-3.5)); if (on < 0) on = 0;
@@ -83,7 +87,12 @@ export function distance(A, B) {
       s += w * Math.abs(va - vb); c += w;
     }
   }
-  return c ? s / c : 99;
+  if (!c) return 99;
+  // loudness contour over the whole window (also where both are quiet): length of the decay,
+  // ringing tails and held tones count even when they are far below the attack
+  let e = 0;
+  for (let t = 0; t < n; t++) { const ea = A[t] ? Math.max(...A[t]) : FLOOR, eb = B[t] ? Math.max(...B[t]) : FLOOR; e += Math.abs(ea - eb); }
+  return s / c + 0.5 * e / n;
 }
 
 // ---------------------------------------------------------------- parameter space -> GoatTracker instrument
@@ -93,7 +102,10 @@ const PW = (w) => [0x80 | ((w >> 8) & 15), w & 0xFF];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const R0 = {
   melodic: { w: [0, 5], atk: [0, 3], A: [0, 15], D: [0, 15], S: [0, 15], Rl: [0, 15], pw: [1, 15], pws: [-6, 6], ft: [0, 3], res: [0, 15], cut: [2, 30], cs: [-8, 8], oct: [0, 2] },
-  drum: { nf: [0, 4], nn: [70, 95], bw: [0, 2], bn: [20, 72], bd: [0, 8], bl: [1, 8], tail: [0, 2], tn: [60, 95], A: [0, 3], D: [2, 12], S: [0, 6], Rl: [2, 12], ft: [0, 3], res: [0, 15], cut: [2, 30] },
+  // drums decay to silence (S = 0): in the song the gate stays open until the next hit, a sustain
+  // level would turn every drum into a held tone
+  // and they do without the filter: a SID has one filter, in the song it belongs to one voice only
+  drum: { nf: [0, 4], nn: [70, 95], bw: [0, 2], bn: [20, 72], bd: [0, 8], bl: [1, 8], tail: [0, 2], tn: [60, 95], A: [0, 1], D: [0, 10], S: [0, 0], Rl: [0, 8], ft: [0, 0], res: [0, 0], cut: [16, 16] },
 };
 let R = R0;
 // musical limits: one matched note must not lead to an instrument that fails in the song
@@ -144,12 +156,21 @@ function mutate(v, rng, drum, strength) {
   return o;
 }
 // start values from the analysed sample (attack / decay / sustain / brightness)
+// classic C64 drum recipes (noise click, falling triangle/pulse body, noise tail) as start points
+const D0 = { nf: 0, nn: 90, bw: 0, bn: 40, bd: 0, bl: 1, tail: 0, tn: 90, A: 0, D: 4, S: 0, Rl: 2, ft: 0, res: 0, cut: 16 };
+const DRUM_SEEDS = {
+  kick: [{ nf: 1, nn: 80, bw: 1, bn: 50, bd: 5, bl: 6, D: 5 }, { bw: 2, bn: 44, bd: 4, bl: 5, D: 4 }, { nf: 1, nn: 92, bw: 1, bn: 36, bd: 2, bl: 4, D: 6 },
+    { nf: 1, nn: 86, bw: 1, bn: 56, bd: 8, bl: 5, D: 3 }, { bw: 1, bn: 30, bd: 1, bl: 3, D: 7 }],
+  snare: [{ nf: 1, nn: 90, bw: 2, bn: 50, bd: 3, bl: 2, tail: 1, tn: 84, D: 5 }, { nf: 3, nn: 88, tail: 1, tn: 80, D: 4 }, { nf: 1, nn: 92, bw: 1, bn: 45, bd: 2, bl: 2, tail: 1, tn: 82, D: 6 },
+    { nf: 2, nn: 94, tail: 1, tn: 86, D: 3 }, { nf: 1, nn: 84, bw: 2, bn: 56, bd: 1, bl: 3, tail: 1, tn: 78, D: 5 }],
+  tom: [{ nf: 1, nn: 88, bw: 1, bn: 50, bd: 1, bl: 8, D: 6 }, { nf: 1, nn: 84, bw: 1, bn: 40, bd: 1, bl: 6, D: 7 }, { bw: 2, bn: 46, bd: 2, bl: 6, D: 5 }],
+  hihat: [{ nf: 1, nn: 95, tail: 1, tn: 94, D: 1 }, { nf: 1, nn: 95, tail: 2, tn: 95, D: 2, Rl: 2 }, { nf: 2, nn: 93, tail: 1, tn: 90, D: 3 },
+    { nf: 1, nn: 95, tail: 1, tn: 94, D: 6 }, { nf: 1, nn: 89, tail: 1, tn: 95, D: 0, Rl: 1 }],
+};
+DRUM_SEEDS.cymbal = [...DRUM_SEEDS.hihat, { nf: 1, nn: 95, tail: 1, tn: 93, D: 9 }];
+function drumSeeds(cls) { return (DRUM_SEEDS[cls] || [...DRUM_SEEDS.kick, ...DRUM_SEEDS.snare, ...DRUM_SEEDS.hihat]).map(x => ({ ...D0, ...x })); }
 function initial(info, drum, cls) {
-  if (drum) {
-    const kick = cls === 'kick', snare = cls === 'snare', hat = cls === 'hihat' || cls === 'cymbal';
-    return { nf: kick ? 1 : 2, nn: hat ? 94 : 84, bw: hat ? 0 : kick ? 1 : 2, bn: kick ? 46 : 58, bd: kick ? 4 : 2, bl: kick ? 6 : 3, tail: snare || hat ? 1 : 0, tn: hat ? 92 : 80,
-      A: 0, D: hat ? 5 : 8, S: 0, Rl: hat ? 5 : 8, ft: 0, res: 0, cut: 16 };
-  }
+  if (drum) return drumSeeds(cls)[0];
   const near = (t, tab) => { let b = 0; for (let i = 0; i < tab.length; i++) if (Math.abs(tab[i] - t) < Math.abs(tab[b] - t)) b = i; return b; };
   const AT = [0.002, 0.008, 0.016, 0.024, 0.038, 0.056, 0.068, 0.08, 0.1, 0.25, 0.5, 0.8, 1, 3, 5, 8];
   const DT = [0.006, 0.024, 0.048, 0.072, 0.114, 0.168, 0.204, 0.24, 0.3, 0.75, 1.5, 2.4, 3, 9, 15, 24];
@@ -163,24 +184,26 @@ function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0
 // target: { audio (Float32Array at MATCH_RATE, starts at the note), note (GT note), gateSec, drum, cls, info,
 //           library: [{ id, preset, env }] } -> { preset, env, loss, libLoss, libId }
 export function matchInstrument(target, { model = '8580', budget = 320, seed = 1, onProgress = null } = {}) {
-  const totalSec = Math.min(1.4, Math.max(0.25, target.audio.length / MATCH_RATE));
+  const totalSec = Math.min(target.drum ? 0.6 : 1.4, Math.max(0.25, target.audio.length / MATCH_RATE));
   if (target.endSec) {
     // only the matched note (and its release): later notes of the part are not part of the sound
     const a = Float32Array.from(target.audio), e = Math.round(target.endSec * MATCH_RATE), f = Math.round(0.03 * MATCH_RATE);
     for (let i = e; i < a.length; i++) a[i] = i < e + f ? a[i] * (1 - (i - e) / f) : 0;
     target = { ...target, audio: a };
   }
-  const T = features(target.audio, totalSec);
-  const opts = { note: target.note, gateSec: Math.min(target.gateSec, totalSec), totalSec, model };
-  const cost = (preset, env) => { try { return distance(T, features(renderNote(preset, env, opts), totalSec)); } catch { return 99; } };
+  const band = target.band || null;
+  const T = features(target.audio, totalSec, band);
+  const opts = { note: target.note, gateSec: target.drum ? totalSec : Math.min(target.gateSec, totalSec), totalSec, model };
+  const cost = (preset, env) => { try { return distance(T, features(renderNote(preset, env, opts), totalSec, band)); } catch { return 99; } };
   let libLoss = 99, libId = null;
   for (const l of target.library || []) { const c = cost(l.preset, l.env); if (c < libLoss) { libLoss = c; libId = l.id; } }
   const rng = mulberry(seed * 7919 + target.note);
   const drum = !!target.drum;
   R = ranges(drum, target.info || {}, target.cls);
   const evalV = (v) => { const { preset, env } = toInstrument(v, drum); return { v, loss: cost(preset, env) }; };
-  let pop = [evalV(initial(target.info || {}, drum, target.cls))];
-  for (let i = 0; i < 7; i++) pop.push(evalV(i < 3 ? mutate(pop[0].v, rng, drum, 0.3) : random(rng, drum)));
+  let pop = drum ? drumSeeds(target.cls).map(evalV) : [evalV(initial(target.info || {}, drum, target.cls))];
+  pop.sort((a, b) => a.loss - b.loss);
+  for (let i = 0, n = pop.length; i < Math.max(3, 8 - n); i++) pop.push(evalV(i < 3 ? mutate(pop[0].v, rng, drum, 0.3) : random(rng, drum)));
   let used = pop.length;
   const MU = 4, LAMBDA = 12;
   while (used < budget) {

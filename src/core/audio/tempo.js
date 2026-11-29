@@ -43,7 +43,9 @@ export function estimateTempo(env, { minBpm = 60, maxBpm = 200, prior = 120 } = 
     const bpm = 60 * FPS / l;
     // comb: a real beat period also shows at 2 and 4 beats (half bar, bar) and at the half beat;
     // syncopated 3-3-2 patterns peak at the dotted eighth but not at its multiples
-    const h = ac[l] + (ac[2 * l] || 0) + (ac[4 * l] || 0) + 0.5 * (ac[Math.round(l / 2)] || 0);
+    // (the true period is fractional: look for the multiples' peaks in a small window)
+    const pk = (c, r) => { let m = 0; for (let d = -r; d <= r; d++) m = Math.max(m, ac[c + d] || 0); return m; };
+    const h = ac[l] + pk(2 * l, 1) + pk(4 * l, 2) + 0.5 * pk(Math.round(l / 2), 1);
     const w = Math.exp(-0.5 * (Math.log2(bpm / prior) / 0.9) ** 2);
     const v = h * w;
     cands.push({ l, v });

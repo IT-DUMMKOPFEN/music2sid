@@ -174,10 +174,19 @@ export function buildSong(input, { maxPoly = 3, rowsPerPattern = ROWS_PER_PATTER
         rows.push({ r0: r, r1: r + 1, midi: 60, amp: h.level, open: h.type === 'hihat_open', dec: h.dec }); lastRow = r;
       }
       // sample: a loud, isolated hit
-      const iso = hits.map((h, i) => ({ h, gap: Math.min(i ? h.t - hits[i - 1].t : 1, i + 1 < hits.length ? hits[i + 1].t - h.t : 1) }))
-        .sort((a, b) => (b.h.level * Math.min(b.gap, 0.4)) - (a.h.level * Math.min(a.gap, 0.4)));
+      // (isolated from ALL drum hits: a kick under a hi-hat is a mixture, not a kick sound)
+      const others = drums.filter(o => !hits.includes(o)).map(o => o.t);
+      // (short hi-hat ticks hardly cover the decay of a snare or tom: those only end at a heavier hit)
+      const light = (o) => role !== 'hihat' && role !== 'cymbal' && (o.type === 'hihat' || o.type === 'hihat_open');
+      const nextAny = (h) => { let n = 9; for (const o of drums) if (o.t > h.t + 0.03 && o.t - h.t < n && !light(o)) n = o.t - h.t; return n; };
+      const iso = hits.map((h, i) => {
+        const gap = Math.min(i ? h.t - hits[i - 1].t : 1, nextAny(h));
+        const hit = others.some(t => Math.abs(t - h.t) < 0.03) ? 0.25 : 1; // something else sounds at the same time
+        return { h, gap, sc: h.level * Math.min(gap, 0.4) * hit };
+      }).sort((a, b) => b.sc - a.sc);
       const ex = iso[0].h;
-      parts.push({ role, stem: 'drums', drum: true, channels: [rows], excerpt: { t0: ex.t, t1: ex.t + Math.min(0.5, Math.max(0.12, ex.dec + 0.05)), midi: 60 }, hits: hits.length,
+      const len = Math.min(0.5, Math.max(role === 'kick' || role === 'hihat' ? 0.12 : 0.25, ex.dec + 0.05), Math.max(0.06, nextAny(ex) - 0.005));
+      parts.push({ role, stem: 'drums', drum: true, channels: [rows], excerpt: { t0: ex.t, t1: ex.t + len, midi: 60 }, hits: hits.length,
         drumInfo: { dec: ex.dec, cen: ex.cen, flat: ex.flat, open: hits.filter(h => h.type === 'hihat_open').length / hits.length } });
     }
   }
